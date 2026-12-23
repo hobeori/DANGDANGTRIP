@@ -13,6 +13,13 @@ pyproj==3.8.0; python_version >= "3.12"
 pyproj==3.7.2; python_version < "3.12"
 pytest==9.2.0
 pytest-django==4.14.0
+# 배포 (Cloud Run + Supabase)
+gunicorn==27.0.1
+dj-database-url==3.2.0
+psycopg2-binary==2.9.13
+whitenoise==6.12.0
+django-storages[s3]==1.14.6
+boto3==1.45.7
 # 코드 모양 검사 도구 (3장에서 설치)
 black==26.12.0
 isort==9.0.2

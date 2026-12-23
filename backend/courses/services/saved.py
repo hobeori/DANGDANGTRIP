@@ -7,6 +7,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from accounts.models import lock_user
 from common.exceptions import ApiError
 from places.serializers import PlaceSerializer
 from places.services.checker import usable
@@ -51,6 +52,7 @@ def save(user, data, key, weather=None):
     if key:
         if len(key) > 80:
             raise ApiError("VALIDATION_ERROR", "저장 요청 번호가 너무 길어요.")
+        lock_user(user)  # 저장 버튼이 두 번 눌려도 코스는 하나만
         existing = user.courses.filter(request_key=key).first()
         if existing:
             if existing.request_digest != digest:

@@ -4,6 +4,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+import dj_database_url
 from corsheaders.defaults import default_headers
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management.utils import get_random_secret_key
@@ -15,15 +16,26 @@ load_dotenv(BASE_DIR / ".env")  # .env 파일이 없어도 에러 없이 넘어�
 # region: settings_env
 # 비밀 값은 전부 .env에서 읽어요. 코드에는 '이름'만 있고 '값'은 없어요.
 
+ON_CLOUD_RUN = bool(os.getenv("K_SERVICE"))  # Cloud Run이 자동으로 넣어 주는 값
+# 내 컴퓨터에서는 기본으로 켜지고, Cloud Run에서는 설정을 빠뜨려도 꺼져 있어요
+DEBUG = os.getenv("DJANGO_DEBUG", "False" if ON_CLOUD_RUN else "True") == "True"
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
-    if os.getenv("DJANGO_DEBUG", "True") != "True":
+    if not DEBUG:
         raise ImproperlyConfigured("DJANGO_SECRET_KEY를 설정하세요.")
     SECRET_KEY = get_random_secret_key()
-DEBUG = os.getenv("DJANGO_DEBUG", "True") == "True"
-ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+
+
+def env_list(name, default):
+    """쉼표로 나눈 값을 목록으로. 빈칸과 빈 항목은 버려요."""
+    return [v.strip() for v in os.getenv(name, default).split(",") if v.strip()]
+
+
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CORS_ALLOW_HEADERS = (*default_headers, "if-match", "idempotency-key")
-CORS_ALLOWED_ORIGINS = os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173").split(",")
+# 주소만 적어요. 경로(/DANGDANGTRIP)를 붙이면 장고가 켜지지 않아요
+CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
+FRONTEND_BASE_PATH = os.getenv("FRONTEND_BASE_PATH", "/")  # GitHub Pages는 /저장소이름/
 
 KMA_SERVICE_KEY = os.getenv("KMA_SERVICE_KEY", "")
 KTO_SERVICE_KEY = os.getenv("KTO_SERVICE_KEY", "")
@@ -70,6 +82,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",  # 맨 위에 둬야 해요
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # 배포한 관리자 화면의 CSS를 내보내요
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -93,13 +106,27 @@ TEMPLATES = [
     }
 ]
 WSGI_APPLICATION = "config.wsgi.application"
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / os.getenv("DJANGO_DB_NAME", "db.sqlite3"),
-        "OPTIONS": {"transaction_mode": "IMMEDIATE"},
+# region: settings_db
+# DATABASE_URL이 있으면 Supabase(PostgreSQL), 없으면 지금까지처럼 SQLite 파일을 써요
+DATABASE_URL = os.getenv("DATABASE_URL")
+if DATABASE_URL:
+    # conn_max_age=0: 연결을 붙잡아 두는 일은 Supabase의 pooler가 맡아요
+    DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=0)}
+    DATABASES["default"].setdefault("OPTIONS", {}).setdefault("sslmode", "require")
+    # Transaction pooler는 요청마다 연결이 바뀔 수 있어 서버 커서를 쓸 수 없어요
+    DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
+elif ON_CLOUD_RUN:
+    # Cloud Run의 파일은 재시작하면 사라져요. SQLite로 조용히 켜지지 않게 막아요
+    raise ImproperlyConfigured("DATABASE_URL을 설정하세요.")
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / os.getenv("DJANGO_DB_NAME", "db.sqlite3"),
+            "OPTIONS": {"transaction_mode": "IMMEDIATE"},
+        }
     }
-}
+# endregion
 FIXTURE_DIRS = [BASE_DIR / "fixtures"]
 AUTH_USER_MODEL = "accounts.User"
 AUTH_PASSWORD_VALIDATORS = [
@@ -115,8 +142,61 @@ TIME_ZONE = "Asia/Seoul"
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"  # collectstatic이 모아 두는 곳 (Docker 이미지 안)
 MEDIA_URL = "media/"  # 회원이 올린 강아지 사진. 개발 서버에서만 장고가 직접 내보내요
 MEDIA_ROOT = BASE_DIR / "media"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+
+# region: settings_storage
+# SUPABASE_URL이 있으면 강아지 사진을 Supabase Storage에, 없으면 내 컴퓨터의 media 폴더에 둬요
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+if SUPABASE_URL:
+    from botocore.config import Config
+
+    SUPABASE_BUCKET = os.getenv("SUPABASE_BUCKET", "dog-photos")
+    missing = [k for k in ("SUPABASE_S3_ACCESS_KEY", "SUPABASE_S3_SECRET_KEY") if not os.getenv(k)]
+    if missing:
+        raise ImproperlyConfigured(f"{', '.join(missing)}를 설정하세요.")
+    STORAGES["default"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "endpoint_url": f"{SUPABASE_URL}/storage/v1/s3",
+            "region_name": os.getenv("SUPABASE_REGION", "ap-northeast-2"),
+            "bucket_name": SUPABASE_BUCKET,
+            "access_key": os.environ["SUPABASE_S3_ACCESS_KEY"],
+            "secret_key": os.environ["SUPABASE_S3_SECRET_KEY"],
+            # 화면에는 누구나 볼 수 있는 공개 주소를 줘요. 파일 이름은 추측할 수 없는 무작위 글자예요
+            "custom_domain": (
+                SUPABASE_URL.split("://", 1)[-1] + f"/storage/v1/object/public/{SUPABASE_BUCKET}"
+            ),
+            "client_config": Config(
+                signature_version="s3v4",
+                s3={"addressing_style": "path"},
+                request_checksum_calculation="when_required",
+                response_checksum_validation="when_required",
+            ),
+        },
+    }
+# endregion
+
+# region: settings_deploy
+if not DEBUG:
+    # HTTPS는 Cloud Run이 풀어서 넘겨줘요. 이 표시가 없으면 장고가 http로 착각해요
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
+LOGGING = {  # DEBUG가 꺼져 있어도 오류 내용을 Cloud Run 로그에서 볼 수 있게
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+}
+# endregion
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # region: settings_drf
@@ -126,6 +206,7 @@ REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
     "EXCEPTION_HANDLER": "common.exceptions.api_exception_handler",
     "DEFAULT_THROTTLE_RATES": {"login": "10/min", "recommend": "3/min"},
+    "NUM_PROXIES": 1,  # 접속자 주소는 Cloud Run이 붙인 마지막 값만 믿어요 (횟수 제한 우회 방지)
 }
 
 SIMPLE_JWT = {
