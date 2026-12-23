@@ -18,6 +18,8 @@ class SignupView(generics.CreateAPIView):
     serializer_class = SignupSerializer
     permission_classes = [AllowAny]
     authentication_classes = []  # 가입할 때는 토큰이 붙어 있어도 보지 않아요
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "signup"  # 가짜 계정을 한꺼번에 만들지 못하게
 
 
 class LoginView(TokenObtainPairView):

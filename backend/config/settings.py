@@ -36,6 +36,8 @@ CORS_ALLOW_HEADERS = (*default_headers, "if-match", "idempotency-key")
 # 주소만 적어요. 경로(/DANGDANGTRIP)를 붙이면 장고가 켜지지 않아요
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
 FRONTEND_BASE_PATH = os.getenv("FRONTEND_BASE_PATH", "/")  # GitHub Pages는 /저장소이름/
+# 배포한 서버에서는 관리자 화면을 아예 열지 않아요. 비밀번호를 대입해 볼 문을 없애는 거예요
+ADMIN_ENABLED = os.getenv("DJANGO_ADMIN_ENABLED", str(DEBUG)) == "True"
 
 KMA_SERVICE_KEY = os.getenv("KMA_SERVICE_KEY", "")
 KTO_SERVICE_KEY = os.getenv("KTO_SERVICE_KEY", "")
@@ -88,6 +90,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -188,6 +191,7 @@ if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000  # 브라우저가 1년 동안 https로만 접속하게
 
 LOGGING = {  # DEBUG가 꺼져 있어도 오류 내용을 Cloud Run 로그에서 볼 수 있게
     "version": 1,
@@ -205,9 +209,12 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "common.pagination.StandardPagination",
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
     "EXCEPTION_HANDLER": "common.exceptions.api_exception_handler",
-    "DEFAULT_THROTTLE_RATES": {"login": "10/min", "recommend": "3/min"},
+    "DEFAULT_THROTTLE_RATES": {"login": "10/min", "signup": "10/min", "recommend": "3/min"},
     "NUM_PROXIES": 1,  # 접속자 주소는 Cloud Run이 붙인 마지막 값만 믿어요 (횟수 제한 우회 방지)
 }
+
+if not DEBUG:  # 배포한 서버는 JSON만 돌려줘요. 브라우저용 API 시험 화면은 개발할 때만
+    REST_FRAMEWORK["DEFAULT_RENDERER_CLASSES"] = ["rest_framework.renderers.JSONRenderer"]
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
