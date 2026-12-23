@@ -1,0 +1,3 @@
+# gcloud run deploy --source 가 Google Cloud로 올리지 않을 파일. .dockerignore와 같아요
+.gcloudignore
+#!include:.dockerignore

@@ -5,6 +5,7 @@
 *.sqlite3
 backend/data/raw/
 backend/media/
+backend/staticfiles/
 node_modules/
 __pycache__/
 *.pyc

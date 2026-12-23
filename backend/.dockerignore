@@ -1,0 +1,25 @@
+# 비밀 값
+.env
+.env.*
+*.env
+**/*.pem
+# 가상 환경과 캐시
+venv/
+.venv/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+# 로컬 DB와 올린 파일
+*.sqlite3
+*.sqlite3-*
+media/
+staticfiles/
+# 실행에 필요 없는 파일
+data/
+tests/
+pytest.ini
+cloudrun.env.yaml
+.gcloudignore
+.dockerignore
+.DS_Store
+*.log
