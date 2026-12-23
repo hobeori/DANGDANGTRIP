@@ -3,6 +3,7 @@ from django.http import Http404
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 
+from accounts.models import lock_user
 from common.exceptions import ApiError
 from common.permissions import IsOwner
 
@@ -41,6 +42,7 @@ class DogViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_create(self, serializer):
+        lock_user(self.request.user)  # 동시에 등록해도 마릿수 제한을 넘지 않게
         if self.request.user.dogs.count() >= MAX_DOGS:
             raise ApiError("DOG_LIMIT", f"강아지는 {MAX_DOGS}마리까지 등록할 수 있어요.", 400)
         serializer.save(owner=self.request.user)  # 주인은 로그인한 사람으로 서버가 정해요

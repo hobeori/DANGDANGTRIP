@@ -443,7 +443,7 @@ def test_share_is_opt_in_read_only_and_revocable(places, jihyun_api, teo_api, ap
     assert shared.status_code == 201
     token = shared.json()["token"]
     assert len(token) == 32
-    assert shared.json()["share_url"] == settings.CORS_ALLOWED_ORIGINS[0] + "/shared/" + token
+    assert shared.json()["share_url"] == settings.CORS_ALLOWED_ORIGINS[0] + "/#/shared/" + token
     url = "/api/v1/shared/" + token + "/"
     assert jihyun_api.post(path).json()["token"] == token
     result = api.get(url)

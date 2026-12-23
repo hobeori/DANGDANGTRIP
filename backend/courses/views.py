@@ -118,7 +118,10 @@ class CourseViewSet(mixins.DestroyModelMixin, viewsets.GenericViewSet):
         if origin not in settings.CORS_ALLOWED_ORIGINS:
             origin = settings.CORS_ALLOWED_ORIGINS[0]
         return Response(
-            {"token": course.share_token, "share_url": f"{origin}/shared/{course.share_token}"},
+            {
+                "token": course.share_token,
+                "share_url": f"{origin}{settings.FRONTEND_BASE_PATH}#/shared/{course.share_token}",
+            },
             status=201,
             headers={"Cache-Control": "no-store"},
         )
@@ -172,6 +175,8 @@ class CourseViewSet(mixins.DestroyModelMixin, viewsets.GenericViewSet):
             )
 
     def assert_current(self, course):
+        # PostgreSQL에서 같은 코스를 동시에 고치지 못하게 줄을 세워요 (SQLite는 원래 한 번에 하나)
+        Course.objects.select_for_update().filter(pk=course.pk).first()
         locked = self.get_object()
         if course.updated_at != locked.updated_at:
             raise ApiError("COURSE_CHANGED", "일정이 바뀌었어요. 다시 확인해 주세요.", 409)

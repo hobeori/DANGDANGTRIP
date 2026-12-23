@@ -1,10 +1,16 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { coursesApi } from '@/api/courses'
 import { messageOf } from '@/utils/errors'
 const props = defineProps({ id: { type: String, required: true }, disabled: Boolean })
 const token = defineModel({ type: String, default: null })
-const link = computed(() => window.location.origin + '/shared/' + token.value)
+const router = useRouter()
+// 배포 경로와 주소 방식(#)은 라우터가 알고 있다
+const link = computed(() => {
+  const { href } = router.resolve({ name: 'shared', params: { token: token.value } })
+  return new URL(href, window.location.href).href
+})
 const busy = ref(false),
   message = ref(''),
   error = ref(''),

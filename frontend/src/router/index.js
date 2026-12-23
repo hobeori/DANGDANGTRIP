@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHashHistory } from 'vue-router'
 
 import { useAuthStore } from '@/stores/auth'
 import HomeView from '@/views/HomeView.vue'
@@ -101,7 +101,8 @@ export async function authGuard(to) {
 }
 
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  // GitHub Pages는 새로고침할 때 /places 같은 주소를 찾지 못한다. # 뒤의 주소는 서버로 가지 않아 안전하다.
+  history: createWebHashHistory(),
   routes,
   scrollBehavior(to, from, saved) {
     if (saved) return saved

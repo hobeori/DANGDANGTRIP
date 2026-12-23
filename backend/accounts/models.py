@@ -36,3 +36,8 @@ class User(AbstractUser):
 
 
 # endregion
+
+
+def lock_user(user):
+    """같은 회원의 동시 요청을 줄 세워요. 트랜잭션 안에서만 부르고, SQLite에서는 아무 일도 안 해요."""
+    User.objects.select_for_update().filter(pk=user.pk).first()

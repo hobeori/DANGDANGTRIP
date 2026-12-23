@@ -1,0 +1,65 @@
+name: Frontend
+
+on:
+  push:
+    branches: [main]
+    paths: ["frontend/**", ".github/workflows/deploy-frontend.yml"]
+  pull_request:
+    paths: ["frontend/**", ".github/workflows/deploy-frontend.yml"]
+  workflow_dispatch: # Actions 화면에서 직접 실행
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 테스트와 빌드
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+      VITE_KAKAO_JS_KEY: ${{ secrets.VITE_KAKAO_JS_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: 테스트
+        run: npm run test:unit -- --run
+        env: # 테스트는 실제 서버 주소와 키를 쓰지 않아요
+          VITE_API_BASE_URL: http://localhost:8000/api/v1
+          VITE_KAKAO_JS_KEY: ""
+      - name: 백엔드 주소 확인
+        if: github.ref == 'refs/heads/main'
+        run: |
+          case "$VITE_API_BASE_URL" in
+            https://*/api/v1) ;;
+            *) echo "::error::Secrets의 VITE_API_BASE_URL을 https://백엔드주소/api/v1 형식으로 넣어 주세요."; exit 1 ;;
+          esac
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: frontend/dist
+
+  deploy:
+    name: GitHub Pages 배포
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

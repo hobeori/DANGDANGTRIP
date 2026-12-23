@@ -150,3 +150,11 @@ def test_탈퇴하면_계정이_잠기고_강아지는_사라지고_같은_이�
 
 
 # endregion
+
+
+def test_signup_is_rate_limited(api, db):
+    def signup(i):
+        body = {"email": f"many{i}@example.com", "nickname": f"많이{i}", "password": "pass-1234-ok"}
+        return api.post("/api/v1/auth/signup/", body, format="json").status_code
+
+    assert [signup(i) for i in range(11)] == [201] * 10 + [429]

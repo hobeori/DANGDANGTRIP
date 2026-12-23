@@ -43,7 +43,9 @@ const headline = computed(() => [
 const rising = ref(playOnce('home-title'))
 // 첫 화면 사진은 같은 자리에 두 겹으로 놓는다. 앞 겹에는 걷는 사람과 반려견만 남겨 글자가 그 뒤로 지나간다.
 const scene = { 'home-meadow': [1600, 2400, 3200], 'home-walkers': [1600, 2400, 4200] }
-const sceneFiles = (name, widths) => widths.map((w) => `/images/${name}-${w}.webp ${w}w`).join(', ')
+const images = import.meta.env.BASE_URL + 'images/'
+const sceneFiles = (name, widths) =>
+  widths.map((w) => `${images}${name}-${w}.webp ${w}w`).join(', ')
 const places = ref([]),
   error = ref(''),
   loading = ref(false)
@@ -139,7 +141,7 @@ onBeforeUnmount(() => {
           sizes="max(115vw, 500px)"
         />
         <img
-          :src="`/images/${layer}-1600.webp`"
+          :src="`${images}${layer}-1600.webp`"
           :srcset="sceneFiles(layer, widths)"
           sizes="min(134vw, 2590px)"
           width="3200"
