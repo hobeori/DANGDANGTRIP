@@ -105,7 +105,7 @@ if secret_exists database-url && ! yes_no "DB 주소가 이미 있어요. 새로
 else
   while true; do
     ask_secret "Supabase Transaction pooler 주소 (비밀번호까지 넣은 것)"
-    if [[ $REPLY == *"[YOUR-PASSWORD]"* ]]; then echo "  [YOUR-PASSWORD]를 실제 비밀번호로 바꿔 주세요."
+    if [[ $REPLY == *"["* || $REPLY == *"]"* ]]; then echo "  [YOUR-DATABASE-PASSWORD]를 대괄호까지 지우고 실제 비밀번호로 바꿔 주세요."
     elif [[ $REPLY =~ ^postgres(ql)?://[^:@/]+:[^@/]+@[a-z0-9.-]+\.pooler\.supabase\.com:6543/[a-z]+(\?.*)?$ ]]; then break
     else echo "  postgresql://...:비밀번호@....pooler.supabase.com:6543/postgres 형식이 아니에요. 비밀번호의 특수문자도 확인하세요."; fi
   done

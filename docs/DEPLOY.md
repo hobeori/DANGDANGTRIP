@@ -30,12 +30,7 @@ GitHub 무료 플랜은 공개 저장소에서만 Pages를 쓸 수 있습니다.
    - Region: **Northeast Asia (Seoul)**
    - Database Password: **영문과 숫자로만** 길게 만들고 따로 적어 둡니다. 특수문자가 들어가면 주소에 넣을 때 변환해야 합니다.
    - **Data API는 끕니다.** 켜 두면 Django를 거치지 않고 표를 읽는 통로가 생깁니다. 이미 만들었다면 프로젝트 설정의 API(Data API) 화면에서 끕니다.
-2. 위쪽 **Connect** 버튼을 눌러 주소 두 개를 복사합니다. `[YOUR-PASSWORD]`를 1번의 비밀번호로 바꿉니다.
-
-   | 이름 | 포트 | 쓰는 곳 |
-   |---|---|---|
-   | **Transaction pooler** | `6543` | Cloud Run 서버 |
-   | **Session pooler** | `5432` | `migrate`와 자료 넣기 |
+2. 위쪽 **Connect → Direct** 탭에서 **Transaction pooler**를 고르고 주소를 복사합니다. 포트가 `6543`이어야 합니다. `[YOUR-DATABASE-PASSWORD]`를 대괄호까지 지우고 1번의 비밀번호로 바꿉니다. **Enable Data API** 안내가 보여도 누르지 않습니다.
 
    ```text
    postgresql://postgres.프로젝트REF:비밀번호@....pooler.supabase.com:6543/postgres
