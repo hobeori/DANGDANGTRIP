@@ -70,6 +70,40 @@ def test_region_forecast_needs_no_place(api, db, settings):
         assert api.get(WEATHER, bad).status_code == 400
 
 
+def test_late_night_today_uses_the_publication_that_still_covers_today(api, db, settings):
+    settings.KMA_SERVICE_KEY = "test"
+    now = timezone.localtime().replace(hour=23, minute=0, second=0, microsecond=0)
+    asked = []
+
+    def fetch(nx, ny, base, **kwargs):
+        # 기상청처럼 발표 한 시간 뒤 예보부터 돌려준다.
+        asked.append(base.hour)
+        return [
+            dict(
+                baseDate=base.strftime("%Y%m%d"),
+                baseTime=base.strftime("%H%M"),
+                fcstDate=at.strftime("%Y%m%d"),
+                fcstTime=at.strftime("%H00"),
+                category=k,
+                fcstValue=v,
+            )
+            for at in (base + timedelta(hours=h) for h in range(1, 13))
+            for k, v in dict(TMP="-3", POP="20", PTY="0", SKY="3").items()
+        ]
+
+    params = dict(region="서울", date=now.date())
+    with (
+        patch("weather.service.publication", return_value=now),
+        patch("weather.clients.kma.fetch", side_effect=fetch),
+    ):
+        today = api.get(WEATHER, params).json()
+        assert today["available"] and today["hours"][-1]["time"] == "23:00"
+        api.get(WEATHER, params)
+        assert asked == [20]  # 두 번째 요청은 저장한 예보를 쓴다.
+        tomorrow = api.get(WEATHER, dict(params, date=now.date() + timedelta(days=1))).json()
+        assert tomorrow["hours"][0]["time"] == "00:00" and asked == [20, 23]
+
+
 def test_region_forecast_never_uses_demo_values(api, db, settings):
     settings.DEBUG = True
     settings.DEMO_WEATHER = True

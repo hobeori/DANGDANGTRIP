@@ -143,6 +143,9 @@ def forecast_at(lat, lng, day, region, district=""):
         return dict(result, reason="OUT_OF_RANGE")
     if day > last_day(base):
         return mid_forecast(day, region, district)
+    if base.hour == 23 and day == base.date():
+        # 23시 발표는 다음 날 0시부터라, 오늘 남은 시각은 20시 발표에서 찾는다.
+        base -= timedelta(hours=3)
     nx, ny = latlon_to_grid(lat, lng)
     query = WeatherForecast.objects.filter(nx=nx, ny=ny, fcst_date=day)
     cached = query.filter(base_date=base.date(), base_time=base.time()).exists()
