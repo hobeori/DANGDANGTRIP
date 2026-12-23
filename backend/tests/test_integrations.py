@@ -3,6 +3,7 @@ from io import StringIO
 from unittest.mock import patch
 
 import pytest
+import requests
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.utils import timezone
@@ -72,6 +73,16 @@ def test_data_keys_decoded_once_and_no_key_in_error(settings):
             kto.call("areaBasedList2", settings.KMA_SERVICE_KEY)
         assert "fixture" not in str(exc.value)
         assert get.call_args.kwargs["params"]["serviceKey"] == "fixture+test="
+
+
+def test_kma_failure_reason_is_logged_without_key(settings, caplog):
+    settings.KMA_SERVICE_KEY = "fixture%2Btest%3D"
+    error = requests.ConnectTimeout("https://apis.data.go.kr/?serviceKey=fixture%2Btest%3D")
+    with patch("weather.clients.kma.requests.get", side_effect=error):
+        with pytest.raises(requests.ConnectTimeout):
+            kma.fetch(60, 127, service.publication())
+    assert "ConnectTimeout" in caplog.text and "getVilageFcst" in caplog.text
+    assert "fixture" not in caplog.text
 
 
 def test_check_integrations_no_key_no_calls(settings):

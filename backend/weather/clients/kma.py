@@ -1,18 +1,46 @@
+import logging
+from time import monotonic
 from urllib.parse import unquote
 
 import requests
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
+BASE_URL = "https://apis.data.go.kr/1360000"
 
 
 class PublicationPending(ValueError):
     """기상청 응답 03. 해당 발표 자료가 아직 없다."""
 
 
+def call(path, params, timeout):
+    """실패하면 이유를 로그에 남긴다. 예외 전문에는 키가 든 주소가 있어 종류만 적는다."""
+    start = monotonic()
+    try:
+        response = requests.get(
+            f"{BASE_URL}/{path}",
+            params={"serviceKey": unquote(settings.KMA_SERVICE_KEY.strip()), **params},
+            timeout=timeout,
+        )
+        return parse_response(response)
+    except PublicationPending:
+        raise
+    except Exception as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        logger.warning(
+            "기상청 호출 실패 · %s · %s · 상태 %s · %.1f초",
+            path,
+            type(exc).__name__,
+            status or "없음",
+            monotonic() - start,
+        )
+        raise
+
+
 def fetch(nx, ny, base, *, timeout=3):
-    response = requests.get(
-        "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst",
-        params={
-            "serviceKey": unquote(settings.KMA_SERVICE_KEY.strip()),
+    return call(
+        "VilageFcstInfoService_2.0/getVilageFcst",
+        {
             "numOfRows": 1500,
             "pageNo": 1,
             "dataType": "JSON",
@@ -21,25 +49,23 @@ def fetch(nx, ny, base, *, timeout=3):
             "base_date": base.strftime("%Y%m%d"),
             "base_time": base.strftime("%H%M"),
         },
-        timeout=timeout,
+        timeout,
     )
-    return parse_response(response)
 
 
 def fetch_mid(operation, region, base, *, timeout):
-    response = requests.get(
-        f"https://apis.data.go.kr/1360000/MidFcstInfoService/{operation}",
-        params={
-            "serviceKey": unquote(settings.KMA_SERVICE_KEY.strip()),
+    rows = call(
+        f"MidFcstInfoService/{operation}",
+        {
             "regId": region,
             "tmFc": base.strftime("%Y%m%d1800"),
             "pageNo": 1,
             "numOfRows": 10,
             "dataType": "JSON",
         },
-        timeout=timeout,
+        timeout,
     )
-    return next((row for row in parse_response(response) if row.get("regId") == region), None)
+    return next((row for row in rows if row.get("regId") == region), None)
 
 
 def parse_response(response):
