@@ -5,9 +5,17 @@ import { messageOf } from '@/utils/errors'
 /**
  * 화면에 필요한 자료를 받고 조건이 바뀌면 다시 받는다. 받는 동안 이전 결과는 그대로 두고
  * 늦게 온 이전 응답은 버린다. 400ms가 지나야 기다린다고 알린다(slow).
+ * 없는 자료(404)는 다시 불러와도 없으므로 따로 알린다(missing).
  */
 export function useLoad(request, conditions = () => ({})) {
-  const state = reactive({ result: null, error: '', busy: false, slow: false, reload })
+  const state = reactive({
+    result: null,
+    error: '',
+    missing: false,
+    busy: false,
+    slow: false,
+    reload,
+  })
   const tries = ref(0)
   function reload() {
     tries.value++
@@ -23,11 +31,15 @@ export function useLoad(request, conditions = () => ({})) {
       })
       state.busy = true
       state.error = ''
+      state.missing = false
       try {
         const result = await request(params)
         if (!stale) state.result = result
       } catch (e) {
-        if (!stale) state.error = messageOf(e)
+        if (!stale) {
+          state.error = messageOf(e)
+          state.missing = e.response?.status === 404
+        }
       } finally {
         clearTimeout(timer)
         if (!stale) state.busy = state.slow = false

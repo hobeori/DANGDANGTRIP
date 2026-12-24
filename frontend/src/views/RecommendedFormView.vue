@@ -6,7 +6,7 @@ import { recommendedApi } from '@/api/community'
 import { coursesApi } from '@/api/courses'
 import { useDogsStore } from '@/stores/dogs'
 import { placeAt } from '@/utils/community'
-import { useSubmit } from '@/utils/form'
+import { useGaps, useSubmit } from '@/utils/form'
 import { josa } from '@/utils/josa'
 import { useLoad } from '@/utils/load'
 import { locationOf } from '@/utils/place'
@@ -41,7 +41,11 @@ const source = useLoad(async () => {
 })
 const chosen = (place) => places.value.some((picked) => picked.id === place.id)
 const suggestions = computed(() => visited.value.filter((place) => !chosen(place)).slice(0, 8))
-const ready = computed(() => form.title && places.value.length >= LEAST && (id || form.dogs.length))
+const gaps = useGaps(() => [
+  [!form.title, '코스 이름을 적어 주세요.', '[name=title]'],
+  [places.value.length < LEAST, `가 본 곳을 ${LEAST}곳 이상 골라 주세요.`, '.picker input'],
+  [!id && !form.dogs.length, '함께 간 강아지를 골라 주세요.', '[name=dogs], .register-dog'],
+])
 
 const rows = ref(null),
   notice = ref('')
@@ -94,7 +98,12 @@ const saving = useSubmit(async () => {
     <p v-if="source.result && !source.result.is_owner" class="note">
       작성자만 추천 코스를 수정할 수 있어요.
     </p>
-    <form v-else-if="source.result" class="card stack" @submit.prevent="ready && saving.submit()">
+    <form
+      v-else-if="source.result"
+      class="card stack"
+      novalidate
+      @submit.prevent="gaps.stop($event) || saving.submit()"
+    >
       <label
         >코스 이름<input
           v-model.trim="form.title"
@@ -166,7 +175,8 @@ const saving = useSubmit(async () => {
         ></textarea>
       </label>
       <p v-if="!id" class="fine">닉네임과 강아지의 이름, 몸무게가 함께 공개돼요.</p>
-      <button class="primary" :disabled="!ready || saving.busy">
+      <p :class="gaps.hint ? 'error' : 'sr-only'" role="alert">{{ gaps.hint }}</p>
+      <button class="primary" :disabled="saving.busy">
         {{ id ? '수정 저장' : '추천 코스 올리기' }}
       </button>
       <p v-if="saving.error" class="error" role="alert">{{ saving.error }}</p>

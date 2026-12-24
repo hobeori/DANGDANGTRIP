@@ -74,6 +74,7 @@ class CourseViewSet(mixins.DestroyModelMixin, viewsets.GenericViewSet):
         else:
             query = query.order_by("-pk")
         page = self.paginate_queryset(query)
+        reviews = saved.own_reviews(request.user, page)
         return self.get_paginated_response(
             [
                 {
@@ -86,6 +87,7 @@ class CourseViewSet(mixins.DestroyModelMixin, viewsets.GenericViewSet):
                             "order": i.order,
                             "time": i.visit_time.strftime("%H:%M"),
                             "place": {"id": i.place_id, "name": i.place.name},
+                            "review_id": reviews.get((i.place_id, c.visit_date)),
                         }
                         for i in c.items.all()
                     ],

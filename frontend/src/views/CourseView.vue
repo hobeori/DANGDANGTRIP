@@ -14,6 +14,7 @@ import { coursesApi } from '@/api/courses'
 import { messageOf } from '@/utils/errors'
 import { josa } from '@/utils/josa'
 import { longDate } from '@/utils/date'
+import { useTitle } from '@/utils/title'
 import { postLink } from '@/utils/community'
 import { markersOf } from '@/utils/place'
 import { areas, distance, kinds, regionLabel, today } from '@/utils/trip'
@@ -31,6 +32,7 @@ const route = useRoute(),
 const id = route.params.courseId
 const heading = ref(null)
 const previewAction = ref(null)
+const saveError = ref(null)
 const receipt = id && String(course.saveResult?.data.id) === id ? course.saveResult : null
 const saved = ref(receipt?.data ?? null),
   error = ref(''),
@@ -39,6 +41,7 @@ const saved = ref(receipt?.data ?? null),
   rename = ref(''),
   renaming = ref(false)
 const plan = computed(() => (id ? saved.value : course.draft?.result))
+useTitle(() => id && saved.value?.title)
 const markers = computed(() => markersOf(plan.value?.items))
 const date = computed(() => plan.value?.visit_date || course.draft?.params.visit_date)
 // 미리 보기 일정과 다른 날을 고르면 그 날짜로 다시 추천받을 수 있게 한다.
@@ -241,15 +244,17 @@ onMounted(async () => {
     if (receipt.created) notify('내 코스에 저장했어요')
     return
   }
-  if (id) {
-    try {
-      saved.value = await coursesApi.detail(id)
-      rename.value = saved.value.title
-    } catch (e) {
-      error.value = messageOf(e)
-    }
-  }
+  if (id) loadSaved()
 })
+async function loadSaved() {
+  error.value = ''
+  try {
+    saved.value = await coursesApi.detail(id)
+    rename.value = saved.value.title
+  } catch (e) {
+    error.value = messageOf(e)
+  }
+}
 onBeforeUnmount(() => {
   request++
   stopWait()
@@ -277,6 +282,7 @@ async function generate() {
     }
   }
 }
+const saveLabel = computed(() => (auth.isLoggedIn ? '내 코스에 저장' : '로그인하고 저장하기'))
 async function save() {
   if (!auth.isLoggedIn) return router.push({ path: '/login', query: { next: '/courses/new' } })
   if (course.saving || course.busy || !course.draft) return
@@ -290,6 +296,9 @@ async function save() {
   } catch (e) {
     savingError.value = messageOf(e)
     badOrder.value = e.response?.data?.detail?.order
+    // 위의 버튼으로 저장해도 아래에 뜬 이유를 놓치지 않게 한다.
+    await nextTick()
+    saveError.value?.focus()
   } finally {
     course.saveResult = null
   }
@@ -389,12 +398,23 @@ async function swap(item, next, isUndo = false) {
       <button class="outline" :disabled="editing" @click="renaming = !renaming">이름 수정</button>
       <button class="link" @click="change(true)" :disabled="editing">삭제</button>
     </div>
+    <button
+      v-else-if="!id && plan"
+      form="save-course"
+      class="primary"
+      :disabled="course.saving || course.busy"
+    >
+      {{ saveLabel }}
+    </button>
   </div>
   <form v-if="renaming" class="actions" @submit.prevent="change()">
     <label>코스 이름<input required maxlength="50" v-model.trim="rename" /></label
     ><button class="primary" :disabled="editing">수정 저장</button>
   </form>
-  <p v-if="error" class="error" role="alert">{{ error }}</p>
+  <p v-if="error" class="error" role="alert">
+    {{ error }}
+    <button v-if="!saved" type="button" class="link" @click="loadSaved">다시 불러오기</button>
+  </p>
   <section v-if="!id" class="when">
     <DatePicker v-model="trip.form.visit_date" :summary="!plan" />
     <div v-if="dateChanged" class="actions when-change">
@@ -526,6 +546,7 @@ async function swap(item, next, isUndo = false) {
         <template v-if="id" #note>직접 교체하기 전까지 일정은 유지돼요.</template>
       </WeatherStrip>
       <p v-for="n in plan.notices" :key="n.code" class="warn">{{ n.text }}</p>
+      <h2 class="sr-only">방문 일정</h2>
       <ol class="route" :class="{ fresh: !id && course.newPreview }">
         <CourseSlot
           v-for="i in plan.items"
@@ -685,7 +706,7 @@ async function swap(item, next, isUndo = false) {
         <CourseSupplies :items="plan.items" :supplies="plan.supplies" />
       </section>
       <CourseShare v-if="saved" :id="id" v-model="saved.share_token" :disabled="editing" />
-      <form class="save stack" v-if="!id && course.draft" @submit.prevent="save">
+      <form id="save-course" class="save stack" v-if="!id && course.draft" @submit.prevent="save">
         <label
           >코스 이름<input name="title" required maxlength="50" v-model="course.draft.title"
         /></label>
@@ -693,9 +714,9 @@ async function swap(item, next, isUndo = false) {
           class="primary"
           :disabled="course.saving || course.busy || !course.draft.title.trim()"
         >
-          {{ auth.isLoggedIn ? '내 코스에 저장' : '로그인하고 저장하기' }}
+          {{ saveLabel }}
         </button>
-        <p class="error" v-if="savingError" role="alert">
+        <p class="error" v-if="savingError" ref="saveError" role="alert" tabindex="-1">
           {{ badOrder ? badOrder + '번째 장소를 확인해 주세요.' : savingError }}
         </p>
       </form>

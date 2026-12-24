@@ -177,7 +177,9 @@ it('추천 코스는 두 곳 이상 골라 순서를 정해 올린다', async ()
   await wrapper.get('input[name=title]').setValue('우리 코스')
   await wrapper.get('.dog-choice input').setValue(true)
   await act(wrapper.get('.prompt-chips button'))
-  expect(wrapper.get('main button.primary').element.disabled).toBe(true)
+  await act(wrapper.get('main form'), 'submit')
+  expect(sent.some((r) => r.method === 'post')).toBe(false)
+  expect(wrapper.get('main p.error').text()).toBe('가 본 곳을 2곳 이상 골라 주세요.')
   await act(wrapper.get('.prompt-chips button'))
   await act(wrapper.get('button[aria-label="봉평메밀 위로"]'))
   await act(wrapper.get('main form'), 'submit')
@@ -191,4 +193,40 @@ it('지난 코스에서 공개하러 가거나 공개한 글을 볼 수 있다',
     '/community/courses/new?course=10',
     '/community/courses/9',
   ])
+})
+
+it('닉네임과 비밀번호를 바꾸고, 틀린 칸에 이유를 쓴다', async () => {
+  replies['get /users/me/'] = { id: 1, email: 'a@example.com', nickname: '콩보리맘' }
+  replies['patch /users/me/'] = { id: 1, email: 'a@example.com', nickname: '새이름' }
+  replies['post /users/me/password/'] = [400, { code: 'WRONG_PASSWORD', message: '맞지 않아요.' }]
+  await visit('/account')
+  await wrapper.get('[name=nickname]').setValue('새이름')
+  await act(wrapper.findAll('main form')[0], 'submit')
+  expect(sent.at(-1).body).toEqual({ nickname: '새이름' })
+  await wrapper.get('[name=current-password]').setValue('틀림')
+  await wrapper.get('[name=new-password]').setValue('new-pass-5678')
+  await act(wrapper.findAll('main form')[1], 'submit')
+  expect(wrapper.get('#current-error').text()).toBe('맞지 않아요.')
+  replies['post /users/me/password/'] = { access: 'A2', refresh: 'R2' }
+  await act(wrapper.findAll('main form')[1], 'submit')
+  expect(useAuthStore().accessToken).toBe('A2')
+  expect(wrapper.get('[name=new-password]').element.value).toBe('')
+})
+
+it('탈퇴는 비밀번호와 확인을 거치고, 끝나면 로그아웃한 홈으로 간다', async () => {
+  replies['get /users/me/'] = { id: 1, email: 'a@example.com', nickname: '콩보리맘' }
+  replies['delete /users/me/'] = [204, null]
+  await visit('/account')
+  const form = wrapper.findAll('main form')[2]
+  await form.get('input').setValue('pass-1234')
+  const confirm = vi.fn(() => false)
+  vi.stubGlobal('confirm', confirm)
+  await act(form, 'submit')
+  expect(sent.some((r) => r.method === 'delete')).toBe(false)
+  confirm.mockReturnValue(true)
+  await act(form, 'submit')
+  expect(sent.find((r) => r.method === 'delete').body).toEqual({ current_password: 'pass-1234' })
+  expect(useAuthStore().isLoggedIn).toBe(false)
+  expect(here().path).toBe('/')
+  vi.unstubAllGlobals()
 })

@@ -13,7 +13,20 @@ describe('오류 문구', () => {
     )
   })
   it('서버 응답 자체가 없으면(네트워크 오류) 기본 문구', () => {
-    expect(messageOf(new Error('Network Error'))).toBe('잠시 뒤에 다시 시도해 주세요.')
+    expect(messageOf(new Error('?'))).toBe('잠시 뒤에 다시 시도해 주세요.')
+    expect(messageOf({ code: 'ERR_NETWORK' })).toContain('인터넷 연결')
+  })
+  it.each([
+    [41.2, '42초'],
+    [60, '1분'],
+    [130, '3분'],
+    [7200, '2시간'],
+    [undefined, '잠시'],
+  ])('횟수 제한은 %s초를 %s 뒤로 알려 준다', (wait_seconds, text) => {
+    const data = { code: 'THROTTLED', detail: { wait_seconds } }
+    expect(messageOf({ response: { data } })).toBe(
+      `요청이 너무 많아요. ${text} 뒤에 다시 해 주세요.`,
+    )
   })
 })
 

@@ -59,7 +59,6 @@ const props = defineProps({
   area: { type: String, default: '' },
 })
 const emit = defineEmits(['select', 'search-area'])
-const slots = defineSlots()
 const box = ref(null),
   failed = ref(false),
   connecting = ref(false)
@@ -289,8 +288,8 @@ function draw(resize = false) {
   } else framed = ''
   if (fit) hold()
   const pad = props.course ? 64 : 48
-  // 지도 위에 도구를 놓은 화면은 핀이 그 아래에 가리지 않게 위쪽을 더 비운다.
-  if (fit && points.length > 1) map.setBounds(bounds, slots.tools ? 88 : 48, pad, 48, pad)
+  // 아이콘 지도 위에는 종류 버튼이 놓이므로 핀이 그 아래에 가리지 않게 위쪽을 더 비운다.
+  if (fit && points.length > 1) map.setBounds(bounds, props.icons ? 88 : 48, pad, 48, pad)
   else if (fit && points.length) map.setCenter(points[0])
   layoutCoursePins()
   if (props.icons) requestAnimationFrame(layoutNames)
@@ -370,6 +369,7 @@ onBeforeUnmount(() => {
         ref="box"
         :aria-hidden="failed"
         class="map-canvas"
+        role="group"
         aria-label="카카오 지도"
         @pointerdown.capture="touch"
         @wheel.capture.passive="touch"
@@ -377,7 +377,6 @@ onBeforeUnmount(() => {
       <p :class="loadingMap ? 'map-label' : 'sr-only'" role="status">
         {{ loadingMap ? '지도를 연결하고 있어요.' : '' }}
       </p>
-      <div v-if="slots.tools" class="map-tools"><slot name="tools" /></div>
       <div :class="failed ? 'map-fallback' : 'sr-only'">
         <div class="actions" :class="home && failed ? 'map-label' : 'between'">
           <p class="fine" role="status">

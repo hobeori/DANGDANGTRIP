@@ -80,6 +80,7 @@ function clear() {
     </template>
     <template v-else>아직 후기가 없어요. 첫 나들이 이야기를 들려주세요.</template>
   </LoadState>
+  <h2 class="sr-only">후기 목록</h2>
   <div class="review-grid" :class="{ refreshing: list.slow }" :aria-busy="list.busy">
     <ReviewCard v-for="review in list.result?.results" :key="review.id" :review="review" />
   </div>

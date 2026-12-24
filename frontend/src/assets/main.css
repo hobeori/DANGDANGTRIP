@@ -484,6 +484,11 @@ nav .active {
 .user-actions > :is(.outline, .primary) {
   min-height: 44px;
 }
+.user-actions > .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
 main.wrap {
   flex: 1 0 auto;
   padding-top: var(--main-top);
@@ -785,7 +790,7 @@ a.card:hover {
   position: absolute;
   z-index: 3;
   top: 16px;
-  left: 16px;
+  left: calc(var(--panel) + 40px);
   right: 16px;
   pointer-events: none;
 }
@@ -793,7 +798,7 @@ a.card:hover {
   box-shadow: var(--shadow-field);
   pointer-events: auto;
 }
-.map-tools + .map-fallback {
+.search-layout .map-fallback {
   padding-top: 72px;
 }
 .map-index {
@@ -1637,7 +1642,9 @@ h3 button {
 /* ───────── 장소 찾기·상세 ───────── */
 /* 왼쪽에는 목록, 나머지는 모두 지도. 본문 폭을 넘어 창 너비를 다 쓰고 목록만 따로 움직인다. */
 .search-layout {
-  grid-template-columns: 400px minmax(0, 1fr);
+  --panel: 400px;
+  position: relative;
+  grid-template-columns: var(--panel) minmax(0, 1fr);
   width: calc(100vw - 48px);
   height: calc(100svh - var(--header-h) - var(--main-top) - 24px);
   min-height: 560px;
@@ -2336,6 +2343,20 @@ div.plan-bar .tag {
 }
 .save .primary {
   min-height: 52px;
+}
+
+/* 등록할 때 빠진 칸 아래에 쓰는 안내. 같은 문장을 버튼 위의 알림이 낭독기에 읽어 준다. */
+[data-gap]::after {
+  content: attr(data-gap);
+  content: attr(data-gap) / '';
+  display: block;
+  margin-top: 8px;
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+}
+.directions {
+  margin-top: 14px;
 }
 
 /* ───────── 내 코스 ───────── */
@@ -4091,7 +4112,7 @@ a.link.go:focus-visible::after {
 /* ───────── 화면 폭 ───────── */
 @media (max-width: 1050px) {
   .search-layout {
-    grid-template-columns: 340px minmax(0, 1fr);
+    --panel: 340px;
     gap: 20px;
   }
   .columns {
@@ -4144,12 +4165,24 @@ a.link.go:focus-visible::after {
   .search-panel {
     display: contents;
   }
+  /* 종류 버튼은 지도와 같은 칸에 겹쳐 놓는다. */
+  .search-layout > .map,
+  .map-tools {
+    grid-area: 2 / 1;
+  }
   .search-layout > .map {
-    order: 1;
     height: 360px;
   }
+  .map-tools {
+    position: relative;
+    top: auto;
+    right: auto;
+    left: auto;
+    align-self: start;
+    margin: 16px;
+  }
   .search-body {
-    order: 2;
+    grid-area: 3 / 1;
     overflow: visible;
   }
   .search-count {
@@ -4431,6 +4464,12 @@ a.link.go:focus-visible::after {
   }
   .course-choices .course-choice input {
     grid-row: 1 / span 3;
+  }
+}
+@media (max-width: 350px) {
+  /* 아주 좁으면 이름은 낭독기만 읽고 그림만 남겨 머리를 두 줄로 지킨다. */
+  .brand {
+    font-size: 0;
   }
 }
 @media (max-width: 380px) {

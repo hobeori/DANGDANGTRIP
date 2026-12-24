@@ -20,3 +20,7 @@ export function areaText(place, check) {
   if (known) return known
   return check?.badges?.includes('구역' + UNKNOWN) ? '' : '구역' + UNKNOWN
 }
+
+/** 카카오맵의 길찾기 주소. 도착지를 채워 열고 출발지는 카카오맵에서 고른다. */
+export const directionsTo = ({ name, lat, lng }) =>
+  `https://map.kakao.com/link/to/${encodeURIComponent(name)},${lat},${lng}`

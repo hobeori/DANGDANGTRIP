@@ -13,6 +13,7 @@ import { reasonOf } from '@/utils/errors'
 import { useSubmit, vArrived } from '@/utils/form'
 import { useLoad } from '@/utils/load'
 import { markersOf } from '@/utils/place'
+import { useTitle } from '@/utils/title'
 import { distance, initialTripDate, today } from '@/utils/trip'
 import CourseStops from '@/components/CourseStops.vue'
 import DatePicker from '@/components/DatePicker.vue'
@@ -30,6 +31,7 @@ const id = route.params.postId
 const post = useLoad(() => coursePostsApi.detail(id)),
   reviews = useLoad(() => reviewsApi.list({ course: id }))
 const course = computed(() => post.result)
+useTitle(() => course.value?.title)
 const selected = ref(),
   hovered = ref()
 

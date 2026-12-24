@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { areaText, category, locationOf } from '@/utils/place'
+import { areaText, category, directionsTo, locationOf } from '@/utils/place'
 import { regionLabel } from '@/utils/trip'
 
 it('장소를 산책·문화·식당·카페 가운데 하나로 부르고 위치는 빈 칸 없이 잇는다', () => {
@@ -25,4 +25,10 @@ it('시·도나 수도권을 통째로 고른 지역에는 전체를 붙인다',
   expect(regionLabel('서울')).toBe('서울 전체')
   expect(regionLabel('경기 수원시')).toBe('경기 수원시')
   expect(regionLabel(undefined)).toBe('')
+})
+
+it('길찾기 주소는 이름에 쉼표가 있어도 좌표와 섞이지 않는다', () => {
+  expect(directionsTo({ name: '숲, 카페', lat: 37.5, lng: 127.1 })).toBe(
+    'https://map.kakao.com/link/to/%EC%88%B2%2C%20%EC%B9%B4%ED%8E%98,37.5,127.1',
+  )
 })

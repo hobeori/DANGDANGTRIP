@@ -26,7 +26,10 @@ const route = useRoute(),
         <span class="dog-size">{{ SIZE_LABEL[d.size_class ?? sizeClass(d.weight_kg)] }}</span>
       </label>
     </div>
-    <RouterLink v-else class="link" :to="{ path: '/dogs/new', query: { next: route.fullPath } }"
+    <RouterLink
+      v-else
+      class="link register-dog"
+      :to="{ path: '/dogs/new', query: { next: route.fullPath } }"
       >먼저 내 강아지를 등록해 주세요</RouterLink
     >
   </fieldset>

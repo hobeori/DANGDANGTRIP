@@ -58,4 +58,23 @@ class MeSerializer(serializers.ModelSerializer):
         return value
 
 
+class PasswordConfirm(serializers.Serializer):
+    """되돌리기 어려운 일은 로그인한 채 자리를 비운 사이에 남이 할 수 없게 비밀번호를 다시 물어요."""
+
+    current_password = serializers.CharField(write_only=True)
+
+    def validate_current_password(self, value):
+        if not self.context["user"].check_password(value):
+            raise ApiError("WRONG_PASSWORD", "지금 쓰는 비밀번호가 맞지 않아요.")
+        return value
+
+
+class PasswordChange(PasswordConfirm):
+    password = serializers.CharField(write_only=True)
+
+    def validate_password(self, value):
+        validate_password(value, self.context["user"])
+        return value
+
+
 # endregion

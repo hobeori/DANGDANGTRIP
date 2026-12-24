@@ -1,6 +1,10 @@
+<script>
+// 상세로 떠날 때 목록 칸을 보던 자리. 뒤로 와서 같은 방문 기록이 다시 열리면 그 자리로 되돌린다.
+let left = {}
+</script>
 <script setup>
 import { computed, reactive, ref, watch, nextTick } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { placesApi } from '@/api/places'
 import { kinds, districts } from '@/utils/trip'
 import { messageOf } from '@/utils/errors'
@@ -66,7 +70,9 @@ watch(
       recounted.value = !!result.value && data.count !== result.value.count
       result.value = data
       await nextTick()
-      panel.value.scrollTop = 0
+      const returned = first && left.entry === history.state?.position
+      panel.value.scrollTop = returned ? left.top : 0
+      if (returned) return
       if (selected.value) reveal(selected.value, first)
       // 휴대폰은 화면 전체가 움직이므로 쪽을 넘기면 목록 처음으로 돌아간다.
       else if (turned) summary.value.scrollIntoView?.({ block: 'nearest' })
@@ -95,6 +101,9 @@ function reveal(id, whole) {
   if (at.top < top) panel.value.scrollTop += at.top - top
   else if (at.bottom > frame.bottom) panel.value.scrollTop += at.bottom - frame.bottom
 }
+onBeforeRouteLeave(() => {
+  left = { entry: history.state?.position, top: panel.value.scrollTop }
+})
 function select(id) {
   router.replace({ query: { ...route.query, selected: id } })
   reveal(id)
@@ -181,8 +190,8 @@ function reset() {
             <input
               type="search"
               v-model.trim="form.q"
-              placeholder="장소 이름으로 검색"
-              aria-label="장소 이름으로 검색"
+              placeholder="이름, 동네, 종류로 검색"
+              aria-label="이름, 동네, 종류로 검색"
               enterkeyhint="search"
             />
             <button class="send" aria-label="검색">
@@ -257,7 +266,12 @@ function reset() {
           </div>
         </Transition>
       </div>
+      <!-- 화면에서는 지도 위에 놓이지만, 키보드로는 목록보다 먼저 고른다. -->
+      <div class="map-tools">
+        <FilterChips v-model="kind" legend="장소 종류" :options="{ '': '전체', ...kinds }" />
+      </div>
       <div ref="panel" class="search-body">
+        <h2 class="sr-only">검색 결과</h2>
         <div ref="summary" class="search-count">
           <p class="fine" aria-live="polite">
             <template v-if="waiting">검색 중</template>
@@ -332,9 +346,6 @@ function reset() {
       @select="select"
       @search-area="followMap"
     >
-      <template #tools>
-        <FilterChips v-model="kind" legend="장소 종류" :options="{ '': '전체', ...kinds }" />
-      </template>
       <template v-if="selectedPlace" #selection>
         <div class="map-selection" aria-live="polite">
           <strong>{{ selectedPlace.name }}</strong>

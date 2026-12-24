@@ -113,6 +113,7 @@ function remove(dog) {
       <p v-if="!loading && !dogs.list.length && !invalid" class="note">
         아직 등록한 강아지가 없어요. 이름과 몸무게를 입력해 보세요.
       </p>
+      <h2 v-if="dogs.list.length" class="sr-only">등록한 강아지</h2>
       <article
         class="card actions dog-card"
         :class="{ selected: dog.id === id }"

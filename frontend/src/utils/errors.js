@@ -6,11 +6,22 @@ const MESSAGES = {
   WEIGHT_OUT_OF_RANGE: '몸무게는 0.5~99.9kg 사이로 입력해 주세요.',
   DOG_LIMIT: '강아지는 10마리까지 등록할 수 있어요.',
   NOT_OWNER: '내 것이 아니라서 바꿀 수 없어요.',
-  THROTTLED: '요청이 너무 많아요. 잠시 뒤에 다시 해 주세요.',
+}
+
+/** 횟수 제한이 풀릴 때까지 남은 시간. 모르면 ‘잠시’라고 쓴다. */
+function waitOf(seconds) {
+  if (!(seconds > 0)) return '잠시'
+  if (seconds < 60) return Math.ceil(seconds) + '초'
+  const minutes = Math.ceil(seconds / 60)
+  return minutes < 60 ? minutes + '분' : Math.ceil(minutes / 60) + '시간'
 }
 
 export function messageOf(error) {
   const data = error?.response?.data
+  if (error?.code === 'ERR_NETWORK' && !error.response)
+    return '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.'
+  if (data?.code === 'THROTTLED')
+    return `요청이 너무 많아요. ${waitOf(data.detail?.wait_seconds)} 뒤에 다시 해 주세요.`
   return MESSAGES[data?.code] ?? data?.message ?? '잠시 뒤에 다시 시도해 주세요.'
 }
 

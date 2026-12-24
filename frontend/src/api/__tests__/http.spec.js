@@ -4,7 +4,7 @@ import { AxiosError } from 'axios'
 import { createHttp } from '../http'
 
 // 진짜 서버 대신 '가짜 서버'를 끼워 넣어요. 서버가 받은 요청은 log에 기록돼요.
-function makeFakeServer({ refreshOk = true, alwaysExpired = false } = {}) {
+function makeFakeServer({ refreshOk = true, refreshDown = false, alwaysExpired = false } = {}) {
   const log = []
   const adapter = async (config) => {
     const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
@@ -16,6 +16,7 @@ function makeFakeServer({ refreshOk = true, alwaysExpired = false } = {}) {
       throw new AxiosError('fail', String(status), config, {}, response)
     }
     if (config.url === '/auth/token/refresh/') {
+      if (refreshDown) return reply(503, { code: 'ERROR' })
       return body.refresh === 'r1' && refreshOk
         ? reply(200, { access: 'a2', refresh: 'r2' })
         : reply(401, { code: 'TOKEN_INVALID' })
@@ -91,6 +92,24 @@ describe('갱신이 실패하면', () => {
     const results = await Promise.allSettled([ctx.http.get('/dogs/'), ctx.http.get('/dogs/')])
     expect(results.every((r) => r.status === 'rejected')).toBe(true)
     expect(ctx.onLogout).toHaveBeenCalledTimes(1)
+  })
+
+  it('서버가 잠깐 쉬는 것이면 로그아웃하지 않고 그 이유를 전한다', async () => {
+    const ctx = setup({ refreshDown: true })
+    await expect(ctx.http.get('/dogs/')).rejects.toMatchObject({ response: { status: 503 } })
+    expect(ctx.onLogout).not.toHaveBeenCalled()
+    expect(ctx.state.refresh).toBe('r1')
+  })
+
+  it('access 없이 시작했으면 첫 요청 때 먼저 받아 온다', async () => {
+    const ctx = setup()
+    ctx.state.access = ''
+    await Promise.all([ctx.http.get('/dogs/'), ctx.http.get('/dogs/')])
+    expect(ctx.server.log).toEqual([
+      'POST /auth/token/refresh/',
+      'GET /dogs/ Bearer a2',
+      'GET /dogs/ Bearer a2',
+    ])
   })
 
   it('갱신해도 계속 만료라면 한 번만 다시 해 보고 멈춘다(무한 반복 방지)', async () => {

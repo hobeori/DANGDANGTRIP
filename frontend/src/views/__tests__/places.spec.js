@@ -115,7 +115,7 @@ it('결과 수는 바로 맞는 값을 쓰고 수가 바뀌었을 때만 한 번
 it('검색은 이름 한 칸으로 하고 지역은 필터에서, 종류는 지도 위에서 고른다', async () => {
   expect(wrapper.text()).not.toContain('검색 조건')
   const field = wrapper.get('input[type=search]')
-  expect(field.attributes('placeholder')).toBe('장소 이름으로 검색')
+  expect(field.attributes('placeholder')).toBe('이름, 동네, 종류로 검색')
   const toggle = wrapper.get('.search-field + .filter-toggle')
   expect(toggle.text()).toBe('필터')
   expect(toggle.attributes('aria-expanded')).toBe('false')
@@ -281,4 +281,10 @@ it('고른 장소는 결과에서 빠져도 지도에 보이는 동안 남고, �
   expect(router.currentRoute.value.query.selected).toBeUndefined()
   expect(wrapper.find('.map-selection').exists()).toBe(false)
   expect(map.props('markers').map((p) => p.id)).toEqual([8])
+})
+
+it('종류 버튼은 키보드로 목록보다 먼저 고를 수 있다', () => {
+  const [kindInput, row] = [wrapper.get('.map-tools input'), wrapper.get('.results button')]
+  const order = kindInput.element.compareDocumentPosition(row.element)
+  expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })

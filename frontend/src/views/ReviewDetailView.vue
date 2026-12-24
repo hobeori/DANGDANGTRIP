@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { messageOf } from '@/utils/errors'
 import { motionAllowed } from '@/utils/motion'
 import { reviewsApi } from '@/api/reviews'
+import { useTitle } from '@/utils/title'
 import BackLink from '@/components/common/BackLink.vue'
 import BurstDots from '@/components/common/BurstDots.vue'
 import ReviewCard from '@/components/reviews/ReviewCard.vue'
@@ -46,12 +47,13 @@ async function loadComments(p = 1) {
   page.value = p
   review.value.comment_count = comments.value.count
 }
-onMounted(() =>
+const load = () =>
   run(async () => {
     review.value = await reviewsApi.detail(id)
     await loadComments()
-  }),
-)
+  })
+onMounted(load)
+useTitle(() => review.value && review.value.place.name + ' 후기')
 function add() {
   if (!text.value.trim()) return
   run(async () => {
@@ -109,10 +111,14 @@ function report() {
 <template>
   <BackLink to="/community/reviews">장소 후기</BackLink>
   <h1 class="heading">방문 후기</h1>
-  <p v-if="error" class="error" role="alert">{{ error }}</p>
+  <p v-if="error" class="error" role="alert">
+    {{ error }}
+    <button v-if="!review" type="button" class="link" @click="load">다시 불러오기</button>
+  </p>
   <span class="sr-only" role="status">{{ reportMessage }}</span>
   <div v-if="review" class="columns">
     <section class="stack">
+      <h2 class="sr-only">후기 내용</h2>
       <ReviewCard :review="review" full />
       <p class="fine">방문 당시의 개인 경험이에요. 최신 동반 규정은 장소 상세에서 확인해 주세요.</p>
       <div v-if="review.is_owner" class="actions">

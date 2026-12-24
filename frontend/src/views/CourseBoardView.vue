@@ -69,6 +69,7 @@ const list = useLoad(picks ? recommendedApi.list : coursePostsApi.list, () => ({
     </template>
     <template v-else>아직 공개된 코스가 없어요. 다녀온 코스를 처음으로 나눠 보세요.</template>
   </LoadState>
+  <h2 class="sr-only">코스 목록</h2>
   <div class="card-grid" :class="{ refreshing: list.slow }" :aria-busy="list.busy">
     <component
       :is="picks ? RecommendedCard : CourseCard"

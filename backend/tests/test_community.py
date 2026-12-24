@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from dogs.models import Dog
 
+from .conftest import withdraw
 from .test_trip import COURSES, places, post, save_body
 
 URL = "/api/v1/reviews/"
@@ -55,6 +56,18 @@ def test_past_course_review_filters_and_snapshot(body, jihyun_api, api, teo_api)
     assert jihyun_api.get(path).json()["course_id"] is None
 
 
+def test_past_courses_link_my_reviews(body, jihyun_api):
+    def written(client):
+        [course] = client.get(COURSES, {"status": "past"}).json()["results"]
+        return {i["place"]["id"]: i["review_id"] for i in course["items"]}
+
+    assert set(written(jihyun_api).values()) == {None}
+    review = submit(jihyun_api, body).json()["id"]
+    mine = written(jihyun_api)
+    assert mine.pop(body["place_id"]) == review
+    assert set(mine.values()) == {None}
+
+
 def test_validate_review(body, jihyun_api, teo_api, teo, places):
     foreign = Dog.objects.create(owner=teo, name="단비", weight_kg=3)
     assert submit(teo_api, dict(body, dogs=[foreign.id])).status_code == 403
@@ -89,7 +102,7 @@ def test_comments_and_withdrawal(body, jihyun_api, teo_api, api):
     assert api.get(path).json()["comment_count"] == 1
     assert teo_api.delete(key).status_code == 204
     jihyun_api.post(comments, {"content": "답글"})
-    jihyun_api.delete("/api/v1/users/me/")
+    withdraw(jihyun_api)
     for data in [api.get(path).json(), api.get(comments).json()["results"][0]]:
         assert data["author"]["nickname"] == "탈퇴한 사용자"
 

@@ -6,7 +6,13 @@ import { authApi } from '@/api/auth'
 import { useAuthStore } from '../auth'
 
 vi.mock('@/api/auth', () => ({
-  authApi: { login: vi.fn(), refresh: vi.fn(), me: vi.fn(), logout: vi.fn() },
+  authApi: {
+    login: vi.fn(),
+    refresh: vi.fn(),
+    me: vi.fn(),
+    logout: vi.fn(),
+    changePassword: vi.fn(),
+  },
 }))
 
 describe('auth 스토어', () => {
@@ -48,13 +54,35 @@ describe('auth 스토어', () => {
     expect(auth.isLoggedIn).toBe(false)
   })
 
-  it('복구에 실패하면 깨끗이 비운다', async () => {
+  it('서버가 받아 주지 않는 로그인이면 깨끗이 비운다', async () => {
     localStorage.setItem('refresh', 'old')
-    authApi.refresh.mockRejectedValue(new Error('expired'))
+    authApi.refresh.mockRejectedValue({ response: { status: 401 } })
     const auth = useAuthStore()
     await auth.restore()
     expect(auth.isLoggedIn).toBe(false)
     expect(localStorage.getItem('refresh')).toBeNull()
+  })
+
+  it.each([[new Error('Network Error')], [{ response: { status: 503 } }]])(
+    '인터넷이 끊기거나 서버가 쉬는 동안 새로고침해도 로그인을 유지한다',
+    async (failure) => {
+      localStorage.setItem('refresh', 'R1')
+      authApi.refresh.mockRejectedValue(failure)
+      const auth = useAuthStore()
+      await auth.restore()
+      expect(auth.isLoggedIn).toBe(true)
+      expect(localStorage.getItem('refresh')).toBe('R1')
+      auth.clear()
+      expect(auth.isLoggedIn).toBe(false)
+    },
+  )
+
+  it('비밀번호를 바꾸면 새 토큰으로 이어 간다', async () => {
+    authApi.changePassword.mockResolvedValue({ access: 'A3', refresh: 'R3' })
+    const auth = useAuthStore()
+    await auth.changePassword('old', 'new')
+    expect(auth.accessToken).toBe('A3')
+    expect(localStorage.getItem('refresh')).toBe('R3')
   })
 
   it('서버 로그아웃이 실패해도 내 쪽은 비운다', async () => {

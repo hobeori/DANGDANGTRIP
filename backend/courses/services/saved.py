@@ -123,6 +123,18 @@ def post_id(course):
     return post.pk if post else None
 
 
+def own_reviews(user, courses):
+    """코스를 다녀온 날 그 장소에 남긴 내 후기의 번호. {(장소, 방문일): 번호}"""
+    rows = user.review_set.filter(
+        visit_date__in={c.visit_date for c in courses},
+        place__in={i.place_id for c in courses for i in c.items.all()},
+    ).order_by("pk")
+    return {
+        (r["place_id"], r["visit_date"]): r["pk"]
+        for r in rows.values("pk", "place_id", "visit_date")
+    }
+
+
 def render(course, weather=None):
     items = []
     for i in course.items.all():

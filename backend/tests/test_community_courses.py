@@ -9,6 +9,7 @@ from community.models import CoursePost, RecommendedCourse
 from dogs.models import Dog
 from places.models import PetPolicy, Place
 
+from .conftest import withdraw
 from .test_trip import COURSES, places, post, save_body
 
 POSTS = "/api/v1/community/courses/"
@@ -253,9 +254,9 @@ def test_withdrawal_keeps_recommendation_and_removes_published_course(
     created = jihyun_api.post(RECOMMENDED, picks, format="json").json()
     teo_course = teo_api.post(f"{RECOMMENDED}{created['id']}/favorite/")
     assert teo_course.status_code == 201
-    assert teo_api.delete("/api/v1/users/me/").status_code == 204
+    assert withdraw(teo_api).status_code == 204
     assert RecommendedCourse.objects.get().favorites.count() == 0
-    assert jihyun_api.delete("/api/v1/users/me/").status_code == 204
+    assert withdraw(jihyun_api).status_code == 204
     assert api.get(POSTS).json()["count"] == 0
     kept = api.get(RECOMMENDED).json()["results"][0]
     assert kept["author"]["nickname"] == "탈퇴한 사용자" and kept["dogs"][0]["name"] == "콩이"

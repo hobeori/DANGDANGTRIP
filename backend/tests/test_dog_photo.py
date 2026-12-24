@@ -7,6 +7,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 
 from dogs.models import Dog
 
+from .conftest import withdraw
+
 DOGS = "/api/v1/dogs/"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
 JPG = b"\xff\xd8\xff\xe0" + b"0" * 64
@@ -84,7 +86,7 @@ def test_photo_is_deleted_with_dog_and_account(
     )
     assert second.status_code == 201 and len(stored(settings)) == 1
     with django_capture_on_commit_callbacks(execute=True):
-        assert jihyun_api.delete("/api/v1/users/me/").status_code == 204
+        assert withdraw(jihyun_api).status_code == 204
     assert Dog.objects.count() == 0 and stored(settings) == []
 
 
