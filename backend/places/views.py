@@ -1,3 +1,5 @@
+from math import isfinite
+
 import django_filters
 from django.db.models import Q
 from django.http import Http404
@@ -23,9 +25,21 @@ from .services.inquiry import inquiry_text
 class PlaceFilter(django_filters.FilterSet):
     q = django_filters.CharFilter(field_name="name", lookup_expr="icontains")
     sigungu = django_filters.CharFilter(method="filter_district")
+    bounds = django_filters.CharFilter(method="filter_bounds")
 
     def filter_district(self, queryset, name, value):
         return queryset.filter(Q(sigungu=value) | Q(sigungu__startswith=value + " "))
+
+    def filter_bounds(self, queryset, name, value):
+        """지도에 보이는 네모 안의 장소. '남쪽,서쪽,북쪽,동쪽' 순서의 위도·경도예요."""
+        try:
+            south, west, north, east = (float(v) for v in value.split(","))
+        except ValueError:
+            south = west = north = east = float("nan")
+        valid = all(isfinite(v) for v in (south, west, north, east))
+        if not (valid and -90 <= south < north <= 90 and -180 <= west < east <= 180):
+            raise ApiError("VALIDATION_ERROR", "지도 범위를 확인해 주세요.")
+        return queryset.filter(lat__range=(south, north), lng__range=(west, east))
 
     class Meta:
         model = Place

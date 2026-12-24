@@ -125,7 +125,7 @@ it('검색은 이름 한 칸으로 하고 지역·시군구·종류만 필터에
     '장소 종류',
   ])
   expect(panel.findAll('input:not([type=radio])')).toHaveLength(0)
-  expect(asked.at(-1)).toEqual({ q: '', sido: '', sigungu: '', kind: '', page: 1 })
+  expect(asked.at(-1)).toEqual({ q: '', sido: '', sigungu: '', kind: '', bounds: '', page: 1 })
 })
 
 it('필터는 고르는 대로 적어 둔 이름과 함께 적용하고 고른 수를 버튼에 적는다', async () => {
@@ -176,7 +176,7 @@ it('주소에 남은 필터를 새로고침 뒤에도 잇고, 결과가 없으�
   await router.push('/places?q=느티&date=2026-12-24&status=ok')
   await flushPromises()
   // 없앤 조건이 주소에 남아 있어도 검색에 쓰지 않는다.
-  expect(asked.at(-1)).toEqual({ q: '느티', sido: '', sigungu: '', kind: '', page: 1 })
+  expect(asked.at(-1)).toEqual({ q: '느티', sido: '', sigungu: '', kind: '', bounds: '', page: 1 })
   const note = () => wrapper.get('.search-layout .note').text()
   expect(note()).toBe('조건에 맞는 장소가 없어요. 검색어 지우기')
   await router.push('/places?sido=서울&kind=cafe')
@@ -209,4 +209,39 @@ it('초기화하면 검색어를 바로 비우고 적어 둔 낱말만 흩어진
   await reset.trigger('click')
   expect(field.element.value).toBe('')
   expect(wrapper.find('.dissolve').exists()).toBe(false)
+})
+
+it('지도 범위로 찾으면 지역 필터만 풀고 이름·종류와 함께 찾는다', async () => {
+  await router.push('/places?q=느티&sido=서울&sigungu=성동구&kind=cafe&page=3&selected=7')
+  await flushPromises()
+  const map = wrapper.getComponent(KakaoMap)
+  const bounds = '37.50000,127.00000,37.60000,127.10000'
+  count = 5
+  map.vm.$emit('search-area', bounds)
+  await flushPromises()
+  expect(router.currentRoute.value.query).toEqual({ q: '느티', kind: 'cafe', bounds })
+  expect(asked.at(-1)).toEqual({ q: '느티', sido: '', sigungu: '', kind: 'cafe', bounds, page: 1 })
+  expect(map.props('area')).toBe(bounds)
+  expect(wrapper.get('.search-count').text()).toBe('지도 범위 안 5곳 지도 범위 해제')
+  // 종류를 바꿔도 범위는 이어지고, 지역을 고르면 지역이 범위를 대신한다.
+  await wrapper.get('.filter-toggle').trigger('click')
+  await wrapper.get('input[name=kind][value=attraction]').setValue()
+  await flushPromises()
+  expect(asked.at(-1)).toMatchObject({ kind: 'attraction', bounds })
+  await wrapper.get('input[name=sido][value="인천"]').setValue()
+  await flushPromises()
+  expect(router.currentRoute.value.query).toEqual({ q: '느티', sido: '인천', kind: 'attraction' })
+})
+
+it('지도 범위에 장소가 없으면 옮겨 보라고 알리고 범위만 풀 수 있다', async () => {
+  count = 0
+  await router.push('/places?kind=cafe&bounds=37.5,127,37.6,127.1')
+  await flushPromises()
+  expect(wrapper.get('.search-layout .note').text()).toBe(
+    '조건에 맞는 장소가 없어요. 지도를 옮기거나 넓혀서 다시 찾아보세요.',
+  )
+  await wrapper.get('.search-count button').trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.query).toEqual({ kind: 'cafe' })
+  expect(wrapper.find('.search-count button').exists()).toBe(false)
 })

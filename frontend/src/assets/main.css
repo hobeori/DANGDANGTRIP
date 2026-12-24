@@ -773,6 +773,15 @@ a.card:hover {
   box-shadow: var(--shadow-float);
   font-size: 12px;
 }
+/* 지도 조각보다 위에 떠야 눌린다. */
+.map-search {
+  position: absolute;
+  z-index: 10;
+  top: 16px;
+  left: 50%;
+  translate: -50% 0;
+  box-shadow: var(--shadow-float);
+}
 .map-label .fine {
   color: inherit;
   font-size: inherit;
@@ -1654,7 +1663,15 @@ h3 button {
   border-radius: 999px;
 }
 .search-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   margin: 14px 0 6px;
+}
+/* 해제 버튼이 생겨도 목록이 밀리지 않게 줄 높이에는 넣지 않는다. */
+.search-count > .link {
+  margin-block: -10px;
 }
 .results {
   max-height: 640px;
