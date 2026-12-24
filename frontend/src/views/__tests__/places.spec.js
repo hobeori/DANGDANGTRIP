@@ -36,6 +36,8 @@ const cafe = {
   check: { status: 'ok', badges: [], reasons: [] },
 }
 const original = http.defaults.adapter
+const kindChoices = () => wrapper.findAll('.map-tools label')
+const pickKind = (kind) => wrapper.get(`.map-tools input[value=${kind}]`).setValue()
 let wrapper, router, count, asked
 beforeEach(async () => {
   vi.stubEnv('VITE_KAKAO_JS_KEY', '')
@@ -61,12 +63,14 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-it('장소 줄은 지도와 같은 번호와 이름·종류·지역만 보여 준다', async () => {
+it('장소 줄은 지도 핀과 같은 종류 아이콘과 이름·종류·지역만 보여 준다', async () => {
   const [first, second] = wrapper.findAll('.results article')
-  expect(first.get('.pin').text()).toBe('1')
-  expect(second.get('.pin').text()).toBe('2')
-  expect(first.text()).toBe('1느티공원 여행지 · 서울 성동구상세 보기')
-  expect(second.text()).toBe('2테라스 카페 카페 · 서울 성동구상세 보기')
+  expect(first.find('.pin').exists()).toBe(false)
+  expect(first.find('.kind-tile.icon.attraction').exists()).toBe(true)
+  expect(second.find('.kind-tile.icon.cafe').exists()).toBe(true)
+  expect(first.text()).toBe('느티공원 여행지 · 서울 성동구상세 보기')
+  expect(second.text()).toBe('테라스 카페 카페 · 서울 성동구상세 보기')
+  expect(wrapper.getComponent(KakaoMap).props('icons')).toBe(true)
   expect(wrapper.find('.results :is(.place-photo, .kind-tile.sm)').exists()).toBe(false)
   expect(first.get('a').text()).toBe('상세 보기')
   expect(first.get('a').attributes('href')).toContain('/places/7')
@@ -108,7 +112,7 @@ it('결과 수는 바로 맞는 값을 쓰고 수가 바뀌었을 때만 한 번
   expect(status.find('.count-pop').exists()).toBe(false)
 })
 
-it('검색은 이름 한 칸으로 하고 지역·시군구·종류만 필터에서 고른다', async () => {
+it('검색은 이름 한 칸으로 하고 지역은 필터에서, 종류는 지도 위에서 고른다', async () => {
   expect(wrapper.text()).not.toContain('검색 조건')
   const field = wrapper.get('input[type=search]')
   expect(field.attributes('placeholder')).toBe('장소 이름으로 검색')
@@ -122,8 +126,8 @@ it('검색은 이름 한 칸으로 하고 지역·시군구·종류만 필터에
   expect(panel.findAll('legend, label:has(select)').map((el) => el.text().slice(0, 5))).toEqual([
     '지역',
     '시·군·구',
-    '장소 종류',
   ])
+  expect(kindChoices().map((el) => el.text())).toEqual(['전체', '여행지', '식당', '카페'])
   expect(panel.findAll('input:not([type=radio])')).toHaveLength(0)
   expect(asked.at(-1)).toEqual({ q: '', sido: '', sigungu: '', kind: '', bounds: '', page: 1 })
 })
@@ -138,10 +142,10 @@ it('필터는 고르는 대로 적어 둔 이름과 함께 적용하고 고른 �
   expect(asked.at(-1)).toMatchObject({ q: '공원', sido: '경기', sigungu: '', kind: '' })
   expect(wrapper.findAll('.filters optgroup').map((el) => el.attributes('label'))).toEqual(['경기'])
   await wrapper.get('select[name=sigungu]').setValue('경기 수원시')
-  await wrapper.get('input[name=kind][value=cafe]').setValue()
+  await pickKind('cafe')
   await flushPromises()
   expect(asked.at(-1)).toMatchObject({ sido: '경기', sigungu: '수원시', kind: 'cafe' })
-  expect(toggle.text()).toBe('필터 3개 적용')
+  expect(toggle.text()).toBe('필터 2개 적용')
   // 지역을 바꾸면 그 지역에 없는 시·군·구는 함께 풀린다.
   await wrapper.get('input[name=sido][value="인천"]').setValue()
   await flushPromises()
@@ -164,7 +168,7 @@ it('수도권 전체에서도 시·군·구를 고르면 그 지역까지 함께
 it('Esc로 필터를 닫으면 포커스를 필터 버튼으로 돌려준다', async () => {
   const toggle = wrapper.get('.filter-toggle')
   await toggle.trigger('click')
-  const choice = wrapper.get('input[name=kind][value=cafe]')
+  const choice = wrapper.get('input[name=sido][value="경기"]')
   choice.element.focus()
   await choice.trigger('keydown', { key: 'Escape' })
   expect(toggle.attributes('aria-expanded')).toBe('false')
@@ -181,12 +185,16 @@ it('주소에 남은 필터를 새로고침 뒤에도 잇고, 결과가 없으�
   expect(note()).toBe('조건에 맞는 장소가 없어요. 검색어 지우기')
   await router.push('/places?sido=서울&kind=cafe')
   await flushPromises()
-  expect(wrapper.get('.filter-count').text()).toContain('2')
+  expect(wrapper.get('.filter-count').text()).toContain('1')
   expect(note()).toBe('조건에 맞는 장소가 없어요. 필터 모두 해제하기')
   await wrapper.get('.search-layout .note button').trigger('click')
   await flushPromises()
   expect(router.currentRoute.value.fullPath).toBe('/places')
   expect(wrapper.find('.filter-count').exists()).toBe(false)
+  // 종류만 골랐을 때도 푸는 버튼은 검색어가 아니라 필터를 가리킨다.
+  await router.push('/places?kind=cafe')
+  await flushPromises()
+  expect(note()).toBe('조건에 맞는 장소가 없어요. 필터 모두 해제하기')
 })
 
 it('초기화하면 검색어를 바로 비우고 적어 둔 낱말만 흩어진다', async () => {
@@ -233,7 +241,7 @@ it('지도를 움직이면 지역 필터만 풀고 이름·종류와 함께 찾�
   expect(wrapper.get('.search-count').text()).toBe('지도 범위 안 5곳 지도 범위 해제')
   // 종류를 바꿔도 범위는 이어지고, 지역을 고르면 지역이 범위를 대신한다.
   await wrapper.get('.filter-toggle').trigger('click')
-  await wrapper.get('input[name=kind][value=attraction]').setValue()
+  await pickKind('attraction')
   await flushPromises()
   expect(asked.at(-1)).toMatchObject({ kind: 'attraction', bounds })
   await wrapper.get('input[name=sido][value="인천"]').setValue()
@@ -266,10 +274,7 @@ it('고른 장소는 결과에서 빠져도 지도에 보이는 동안 남고, �
   map.vm.$emit('search-area', '37.50000,127.00000,37.60000,127.10000')
   await flushPromises()
   expect(wrapper.get('.map-selection').text()).toContain('느티공원')
-  expect(map.props('markers').map((p) => [p.id, p.order])).toEqual([
-    [8, undefined],
-    [7, '•'],
-  ])
+  expect(map.props('markers').map((p) => p.id)).toEqual([8, 7])
   expect(wrapper.findAll('.results article')).toHaveLength(1)
   map.vm.$emit('search-area', '37.60000,127.00000,37.70000,127.10000')
   await flushPromises()
