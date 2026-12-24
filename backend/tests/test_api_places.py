@@ -37,6 +37,24 @@ def test_이름_검색(seeded, api):
     assert [p["name"] for p in api.get(BASE + "?q=구름").data["results"]] == ["구름 카페"]
 
 
+def test_지도_범위_안의_장소만_다른_조건과_함께_찾는다(seeded, api):
+    cafe = by_name("구름 카페")
+    lat, lng = float(cafe.lat), float(cafe.lng)
+    box = f"{lat - 0.0001},{lng - 0.0001},{lat + 0.0001},{lng + 0.0001}"
+    assert [p["name"] for p in api.get(f"{BASE}?bounds={box}").data["results"]] == ["구름 카페"]
+    assert api.get(f"{BASE}?bounds={box}&kind=restaurant").data["count"] == 0
+    assert api.get(f"{BASE}?bounds=33,124,39,132").data["count"] == api.get(BASE).data["count"]
+    assert api.get(f"{BASE}?bounds=").data["count"] == api.get(BASE).data["count"]
+
+
+@pytest.mark.parametrize(
+    "box", ["37", "a,b,c,d", "38,126,37,127", "37,127,38,126", "nan,126,38,127", "37,126,99,127"]
+)
+def test_잘못된_지도_범위는_400(seeded, api, box):
+    res = api.get(f"{BASE}?bounds={box}")
+    assert res.status_code == 400 and res.data["code"] == "VALIDATION_ERROR"
+
+
 def test_실내_요청이면_야외_전용_카페는_조건_불일치(seeded, api):
     pid = by_name("초록뜰 카페").id
     res = api.get(f"{BASE}{pid}/check/?area=indoor&date=2026-12-26&time=14:00")

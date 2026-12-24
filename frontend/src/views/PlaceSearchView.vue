@@ -9,7 +9,7 @@ import PlaceCard from '@/components/PlaceCard.vue'
 import KakaoMap from '@/components/map/KakaoMap.vue'
 const route = useRoute(),
   router = useRouter()
-const defaults = { q: '', sido: '', sigungu: '', kind: '' }
+const defaults = { q: '', sido: '', sigungu: '', kind: '', bounds: '' }
 const form = reactive({ ...defaults })
 const selected = computed(() => Number(route.query.selected) || undefined)
 const hovered = ref()
@@ -83,7 +83,7 @@ function closeFilters() {
   filterButton.value.focus()
 }
 function pickRegion() {
-  form.sigungu = ''
+  form.sigungu = form.bounds = ''
   submit()
 }
 // ‘중구’처럼 여러 지역에 있는 이름을 구분하려고 시·군·구는 지역과 함께 고른다.
@@ -95,9 +95,15 @@ const district = computed({
   set(value) {
     if (value) [form.sido, form.sigungu] = value.split(' ')
     else form.sigungu = ''
+    form.bounds = ''
     submit()
   },
 })
+// 지도 범위와 지역 필터는 서로 대신한다. 이름과 종류는 그대로 함께 찾는다.
+function searchArea(bounds) {
+  Object.assign(form, { sido: '', sigungu: '', bounds })
+  submit()
+}
 // 지운 장소 이름은 낱말별로 흩어지게 잠깐 남긴다. 입력값은 바로 비운다.
 const dissolving = ref([])
 watch(
@@ -217,15 +223,20 @@ function reset() {
           </fieldset>
         </div>
       </Transition>
-      <p class="fine search-count" aria-live="polite">
-        <template v-if="waiting">검색 중</template>
-        <template v-else-if="result"
-          >검색 결과
-          <strong :key="result.count" :class="{ 'count-pop': recounted }">{{
-            result.count.toLocaleString('ko-KR')
-          }}</strong>곳</template
-        >
-      </p>
+      <div class="search-count">
+        <p class="fine" aria-live="polite">
+          <template v-if="waiting">검색 중</template>
+          <template v-else-if="result"
+            >{{ conditions.bounds ? '지도 범위 안' : '검색 결과' }}
+            <strong :key="result.count" :class="{ 'count-pop': recounted }">{{
+              result.count.toLocaleString('ko-KR')
+            }}</strong>곳</template
+          >
+        </p>
+        <button v-if="conditions.bounds" class="link" type="button" @click="searchArea('')">
+          지도 범위 해제
+        </button>
+      </div>
       <p class="error" v-if="error" role="alert">
         {{ error }} <button class="link" @click="retry++">다시 검색</button>
         <span v-if="result?.count">이전 결과를 표시하고 있어요.</span>
@@ -241,7 +252,8 @@ function reset() {
       </div>
       <div v-if="!busy && !error && result?.count === 0" class="note">
         조건에 맞는 장소가 없어요.
-        <button class="link" @click="reset">
+        <template v-if="conditions.bounds">지도를 옮기거나 넓혀서 다시 찾아보세요.</template>
+        <button v-else class="link" @click="reset">
           {{ picked ? '필터 모두 해제하기' : '검색어 지우기' }}
         </button>
       </div>
@@ -275,7 +287,15 @@ function reset() {
         </button>
       </div>
     </section>
-    <KakaoMap :markers="result?.results" :selected="selected" :hovered="hovered" @select="select">
+    <KakaoMap
+      :markers="result?.results"
+      :selected="selected"
+      :hovered="hovered"
+      searchable
+      :area="conditions.bounds"
+      @select="select"
+      @search-area="searchArea"
+    >
       <template v-if="selectedPlace" #selection>
         <div class="map-selection" aria-live="polite">
           <strong>{{ selectedPlace.name }}</strong>

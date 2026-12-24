@@ -50,8 +50,12 @@ const props = defineProps({
   home: Boolean,
   // 방금 받은 추천은 번호와 연결선을 순서대로 그린다.
   fresh: Boolean,
+  // 지도를 움직이면 ‘이 지역에서 다시 찾기’를 보여 준다.
+  searchable: Boolean,
+  // 지금 검색한 지도 범위. '남,서,북,동' 순서의 위도와 경도
+  area: { type: String, default: '' },
 })
-const emit = defineEmits(['select'])
+const emit = defineEmits(['select', 'search-area'])
 const box = ref(null),
   failed = ref(false),
   connecting = ref(false)
@@ -72,6 +76,36 @@ const legs = computed(() =>
 const opening = props.fresh
 let map, maps, ro
 let drawn = false
+const moved = ref(false)
+// 화면이 옮긴 것과 사람이 옮긴 것을 구분한다. framed는 지도가 이미 보여 주고 있는 범위다.
+let touched = false,
+  framed = ''
+const touch = () => (touched = true)
+function settle() {
+  if (touched) moved.value = true
+}
+function searchArea() {
+  const bounds = map.getBounds()
+  const corners = [bounds.getSouthWest(), bounds.getNorthEast()]
+  framed = corners.flatMap((p) => [p.getLat().toFixed(5), p.getLng().toFixed(5)]).join(',')
+  moved.value = false
+  emit('search-area', framed)
+}
+// 주소에 남은 범위로 열거나 뒤로 가면 그 자리를 다시 보여 준다.
+function frameArea() {
+  if (framed === props.area) return
+  framed = props.area
+  const [south, west, north, east] = framed.split(',').map(Number)
+  if (![south, west, north, east].every(Number.isFinite)) return
+  touched = moved.value = false
+  map.setBounds(
+    new maps.LatLngBounds(new maps.LatLng(south, west), new maps.LatLng(north, east)),
+    0,
+    0,
+    0,
+    0,
+  )
+}
 const pins = new Map()
 const segments = new Map()
 // 최대 세 곳의 좌표와 연결선은 유지하고, 가까운 번호만 양옆으로 펼친다.
@@ -195,6 +229,15 @@ function draw(resize = false) {
   })
   if (props.course) syncSegments(points)
   drawn = points.length > 0
+  if (props.area) {
+    frameArea()
+    fit = false
+  } else {
+    framed = ''
+    // 사람이 옮겨 둔 지도는 크기가 바뀌어도 제자리에 둔다.
+    if (resize && moved.value) fit = false
+  }
+  if (fit) touched = moved.value = false
   const pad = props.course ? 64 : 48
   if (fit && points.length > 1) map.setBounds(bounds, 48, pad, 48, pad)
   else if (fit && points.length) map.setCenter(points[0])
@@ -209,6 +252,7 @@ async function connect() {
     map = new maps.Map(box.value, { center: new maps.LatLng(37.5665, 126.978), level: 5 })
     draw()
     if (props.course) maps.event.addListener(map, 'idle', layoutCoursePins)
+    if (props.searchable) maps.event.addListener(map, 'idle', settle)
     ro = new ResizeObserver(() => {
       map.relayout()
       draw(true)
@@ -235,7 +279,10 @@ watch(
       button.classList.toggle('selected', active)
       button.setAttribute('aria-pressed', String(active))
       overlay.setZIndex(active ? 5 : 2)
-      if (active && !map.getBounds().contain(point)) map.setCenter(point)
+      if (active && !map.getBounds().contain(point)) {
+        touched = false
+        map.setCenter(point)
+      }
     }
   },
 )
@@ -252,13 +299,29 @@ watch(
 onBeforeUnmount(() => {
   ro?.disconnect()
   if (map && props.course) maps.event.removeListener(map, 'idle', layoutCoursePins)
+  if (map && props.searchable) maps.event.removeListener(map, 'idle', settle)
   clear()
 })
 </script>
 <template>
   <div class="map" :class="{ scenic: home, opening }">
     <div class="map-surface">
-      <div ref="box" :aria-hidden="failed" class="map-canvas" aria-label="카카오 지도"></div>
+      <div
+        ref="box"
+        :aria-hidden="failed"
+        class="map-canvas"
+        aria-label="카카오 지도"
+        @pointerdown.capture="touch"
+        @wheel.capture.passive="touch"
+      ></div>
+      <button
+        v-if="searchable && moved && !failed"
+        type="button"
+        class="outline map-search"
+        @click="searchArea"
+      >
+        이 지역에서 다시 찾기
+      </button>
       <p :class="loadingMap ? 'map-label' : 'sr-only'" role="status">
         {{ loadingMap ? '지도를 연결하고 있어요.' : '' }}
       </p>

@@ -232,3 +232,93 @@ it('SDK 로드 오류 시 목록으로 선택할 수 있고 다시 연결을 시
     sdk()?.remove()
   }
 })
+
+it('사람이 지도를 움직였을 때만 다시 찾기 버튼을 보여 주고, 찾은 뒤에는 보던 자리를 지킨다', async () => {
+  const framed = vi.fn(),
+    listeners = {}
+  let resize
+  class LatLng {
+    constructor(lat, lng) {
+      Object.assign(this, { lat, lng, getLat: () => lat, getLng: () => lng })
+    }
+  }
+  class LatLngBounds {
+    constructor(sw, ne) {
+      Object.assign(this, { sw, ne })
+    }
+    extend() {}
+  }
+  vi.stubGlobal('kakao', {
+    maps: {
+      event: { addListener: (_, type, run) => (listeners[type] = run), removeListener() {} },
+      Map: class {
+        relayout() {}
+        setCenter() {}
+        setBounds(bounds) {
+          framed(bounds.sw && [bounds.sw.lat, bounds.sw.lng, bounds.ne.lat, bounds.ne.lng])
+        }
+        getBounds() {
+          return {
+            contain: () => false,
+            getSouthWest: () => new LatLng(37.5, 127),
+            getNorthEast: () => new LatLng(37.6, 127.1),
+          }
+        }
+      },
+      LatLng,
+      LatLngBounds,
+      CustomOverlay: class {
+        setMap() {}
+        setZIndex() {}
+      },
+    },
+  })
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(run) {
+        resize = run
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  const markers = [
+    { id: 1, name: '공원', lat: 37.5, lng: 127 },
+    { id: 2, name: '카페', lat: 37.6, lng: 127.1 },
+  ]
+  const wrapper = mount(KakaoMap, { props: { markers, searchable: true } })
+  await flushPromises()
+  const button = () => wrapper.find('.map-search')
+  const idle = async () => {
+    listeners.idle()
+    await flushPromises()
+  }
+  expect(framed).toHaveBeenCalledTimes(1)
+  await idle()
+  expect(button().exists()).toBe(false)
+  await wrapper.setProps({ selected: 2 })
+  await idle()
+  expect(button().exists()).toBe(false)
+
+  await wrapper.get('.map-canvas').trigger('pointerdown')
+  await idle()
+  expect(button().text()).toBe('이 지역에서 다시 찾기')
+  resize()
+  expect(framed).toHaveBeenCalledTimes(1)
+  await button().trigger('click')
+  const area = '37.50000,127.00000,37.60000,127.10000'
+  expect(wrapper.emitted('search-area')).toEqual([[area]])
+  expect(button().exists()).toBe(false)
+  await wrapper.setProps({ area, markers: [...markers] })
+  resize()
+  expect(framed).toHaveBeenCalledTimes(1)
+
+  // 뒤로 가서 다른 범위가 되면 그 자리로, 범위를 풀면 결과 전체가 보이게 옮긴다.
+  await wrapper.setProps({ area: '35,126,36,127', markers: [...markers] })
+  expect(framed).toHaveBeenLastCalledWith([35, 126, 36, 127])
+  await wrapper.setProps({ area: '', markers: [...markers] })
+  expect(framed).toHaveBeenLastCalledWith(undefined)
+  expect(framed).toHaveBeenCalledTimes(3)
+  wrapper.unmount()
+})
