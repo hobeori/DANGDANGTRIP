@@ -773,15 +773,6 @@ a.card:hover {
   box-shadow: var(--shadow-float);
   font-size: 12px;
 }
-/* 지도 조각보다 위에 떠야 눌린다. */
-.map-search {
-  position: absolute;
-  z-index: 10;
-  top: 16px;
-  left: 50%;
-  translate: -50% 0;
-  box-shadow: var(--shadow-float);
-}
 .map-label .fine {
   color: inherit;
   font-size: inherit;

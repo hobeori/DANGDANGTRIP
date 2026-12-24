@@ -1,6 +1,10 @@
+from datetime import timedelta
+
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Avg, Case, Count, Exists, OuterRef, Prefetch, Q, When
 from django.http import Http404
+from django.utils import timezone
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -8,6 +12,7 @@ from rest_framework.response import Response
 
 from common.exceptions import ApiError
 from common.permissions import IsOwner
+from common.throttles import MemberPostThrottle, ReportThrottle
 from courses.models import CourseItem
 from courses.services import saved
 from places.regions import CAPITAL_REGION, CAPITAL_REGIONS
@@ -48,6 +53,7 @@ def cleaned(cls, data, **kwargs):
 class ReviewViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     serializer_class = ReviewRead
+    throttle_classes = [MemberPostThrottle, ReportThrottle]
     lookup_value_regex = r"\d+"
 
     def get_permissions(self):
@@ -164,7 +170,9 @@ class ReviewViewSet(viewsets.ModelViewSet):
         )
         if not created:
             raise ApiError("ALREADY_REPORTED", "이미 신고한 후기예요.", 409)
-        if review.report_set.count() >= 3:
+        # 새 계정 여러 개로 남의 후기를 숨기지 못하게, 가입한 지 하루가 지난 회원의 신고만 센다.
+        joined = timezone.now() - timedelta(days=settings.REPORTER_MIN_DAYS)
+        if review.report_set.filter(user__date_joined__lte=joined).count() >= 3:
             review.hidden = True
             review.save(update_fields=["hidden"])
         return Response({"reported": True}, status=201)
@@ -173,6 +181,7 @@ class ReviewViewSet(viewsets.ModelViewSet):
 class CommunityCourses(viewsets.GenericViewSet):
     """두 가지 코스 목록이 함께 쓰는 권한과 지역·크기 필터."""
 
+    throttle_classes = [MemberPostThrottle]
     lookup_value_regex = r"\d+"
 
     def get_permissions(self):

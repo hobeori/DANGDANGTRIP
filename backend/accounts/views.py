@@ -9,6 +9,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from common.exceptions import ApiError
+from common.throttles import LoginEmailThrottle
 
 from .serializers import LoginSerializer, MeSerializer, SignupSerializer
 
@@ -24,8 +25,8 @@ class SignupView(generics.CreateAPIView):
 
 class LoginView(TokenObtainPairView):
     serializer_class = LoginSerializer
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "login"  # settings의 login: 10/min
+    throttle_classes = [ScopedRateThrottle, LoginEmailThrottle]
+    throttle_scope = "login"
 
 
 class LogoutView(APIView):

@@ -1,18 +1,22 @@
 """한 번의 일정 요청에 속하는 AI 호출의 시간·토큰·횟수와 응답 검증."""
 
 import json
+import logging
 import re
 from hashlib import sha256
 from time import monotonic
 
 from django.conf import settings
 from django.core.cache import cache
+from django.utils import timezone
 
 from .clients import gms
 from .guard import PlanRejected, sanitize_user_text, verify_plan, wrap_as_data
 from .models import LlmCallLog
 from .schemas import Explanation, IntentOut, PlanOut
 from .service import AiFailed, parse_json_text
+
+logger = logging.getLogger(__name__)
 
 LIMITS = {"intent_v1": (200, 0), "plan_v1": (200, 0.3), "explain_v1": (120, 0.3)}
 
@@ -26,6 +30,12 @@ mode:create|edit|unknown. For edit return replace_order (1 attraction,2 restaura
 
 def compact(data):
     return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def spent_today():
+    """오늘 서비스 전체가 쓴 AI 호출. 기록이 DB에 있어 서버가 다시 켜져도 이어서 센다."""
+    midnight = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    return LlmCallLog.objects.filter(created_at__gte=midnight).count()
 
 
 class Workflow:
@@ -53,6 +63,9 @@ class Workflow:
             if validate:
                 validate(parsed)
             return parsed
+        if not self.probe and spent_today() >= settings.AI_DAILY_CALLS:
+            logger.warning("오늘 AI 호출 한도(%s번)를 모두 썼어요", settings.AI_DAILY_CALLS)
+            raise AiFailed()
         while True:
             start = monotonic()
             # UTF-8 바이트 상한과 메시지 오버헤드로 전송 전 남은 예산을 보수적으로 제한한다.

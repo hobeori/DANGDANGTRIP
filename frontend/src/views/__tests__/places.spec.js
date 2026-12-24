@@ -211,17 +211,25 @@ it('초기화하면 검색어를 바로 비우고 적어 둔 낱말만 흩어진
   expect(wrapper.find('.dissolve').exists()).toBe(false)
 })
 
-it('지도 범위로 찾으면 지역 필터만 풀고 이름·종류와 함께 찾는다', async () => {
+it('지도를 움직이면 지역 필터만 풀고 이름·종류와 함께 찾는다', async () => {
   await router.push('/places?q=느티&sido=서울&sigungu=성동구&kind=cafe&page=3&selected=7')
   await flushPromises()
+  const scroll = vi.fn()
+  document.getElementById('place-7').scrollIntoView = scroll
   const map = wrapper.getComponent(KakaoMap)
   const bounds = '37.50000,127.00000,37.60000,127.10000'
   count = 5
   map.vm.$emit('search-area', bounds)
   await flushPromises()
-  expect(router.currentRoute.value.query).toEqual({ q: '느티', kind: 'cafe', bounds })
+  expect(router.currentRoute.value.query).toEqual({
+    q: '느티',
+    kind: 'cafe',
+    bounds,
+    selected: '7',
+  })
   expect(asked.at(-1)).toEqual({ q: '느티', sido: '', sigungu: '', kind: 'cafe', bounds, page: 1 })
   expect(map.props('area')).toBe(bounds)
+  expect(scroll).not.toHaveBeenCalled()
   expect(wrapper.get('.search-count').text()).toBe('지도 범위 안 5곳 지도 범위 해제')
   // 종류를 바꿔도 범위는 이어지고, 지역을 고르면 지역이 범위를 대신한다.
   await wrapper.get('.filter-toggle').trigger('click')
@@ -238,10 +246,34 @@ it('지도 범위에 장소가 없으면 옮겨 보라고 알리고 범위만 �
   await router.push('/places?kind=cafe&bounds=37.5,127,37.6,127.1')
   await flushPromises()
   expect(wrapper.get('.search-layout .note').text()).toBe(
-    '조건에 맞는 장소가 없어요. 지도를 옮기거나 넓혀서 다시 찾아보세요.',
+    '조건에 맞는 장소가 없어요. 지도를 옮기거나 넓혀 보세요.',
   )
   await wrapper.get('.search-count button').trigger('click')
   await flushPromises()
   expect(router.currentRoute.value.query).toEqual({ kind: 'cafe' })
   expect(wrapper.find('.search-count button').exists()).toBe(false)
+})
+
+it('고른 장소는 결과에서 빠져도 지도에 보이는 동안 남고, 벗어나면 사라진다', async () => {
+  await router.push('/places?selected=7')
+  await flushPromises()
+  const map = wrapper.getComponent(KakaoMap)
+  const respond = http.defaults.adapter
+  http.defaults.adapter = async (config) =>
+    config.url === '/places/'
+      ? { config, status: 200, data: { results: [cafe], count: 40 } }
+      : respond(config)
+  map.vm.$emit('search-area', '37.50000,127.00000,37.60000,127.10000')
+  await flushPromises()
+  expect(wrapper.get('.map-selection').text()).toContain('느티공원')
+  expect(map.props('markers').map((p) => [p.id, p.order])).toEqual([
+    [8, undefined],
+    [7, '•'],
+  ])
+  expect(wrapper.findAll('.results article')).toHaveLength(1)
+  map.vm.$emit('search-area', '37.60000,127.00000,37.70000,127.10000')
+  await flushPromises()
+  expect(router.currentRoute.value.query.selected).toBeUndefined()
+  expect(wrapper.find('.map-selection').exists()).toBe(false)
+  expect(map.props('markers').map((p) => p.id)).toEqual([8])
 })
