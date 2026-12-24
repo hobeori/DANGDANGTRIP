@@ -21,7 +21,20 @@ const result = ref(null),
   waiting = ref(false)
 // 결과 수가 이전 검색과 달라졌을 때만 숫자를 한 번 튀긴다.
 const recounted = ref(false)
-const selectedPlace = computed(() => result.value?.results.find((p) => p.id === selected.value))
+// 지도를 움직여 고른 장소가 이번 쪽에서 빠져도, 지도에 보이는 동안은 핀과 이름을 남긴다.
+const kept = ref(null)
+const listed = computed(() => result.value?.results.find((p) => p.id === selected.value))
+const selectedPlace = computed(
+  () => listed.value ?? (kept.value?.id === selected.value ? kept.value : undefined),
+)
+const markers = computed(() => {
+  const results = result.value?.results ?? []
+  return selectedPlace.value && !listed.value
+    ? [...results, { ...selectedPlace.value, order: '•' }]
+    : results
+})
+// 지도를 움직여서 시작한 검색인지
+let byMap = false
 // 검색에 쓰는 값만 주소에서 읽는다. 새로고침하거나 상세에서 돌아와도 그대로 이어진다.
 const conditions = computed(() =>
   Object.fromEntries(
@@ -34,6 +47,9 @@ watch(
   [() => JSON.stringify(conditions.value), retry],
   async (_, __, cleanup) => {
     let ignore = false
+    // 지도를 움직이는 중에는 화면을 목록 쪽으로 옮기지 않는다.
+    const stay = byMap
+    byMap = false
     waiting.value = false
     const timer = setTimeout(() => (waiting.value = true), 400)
     cleanup(() => {
@@ -48,7 +64,7 @@ watch(
       if (ignore) return
       recounted.value = !!result.value && data.count !== result.value.count
       result.value = data
-      if (selected.value) await reveal(selected.value)
+      if (selected.value && !stay) await reveal(selected.value)
     } catch (e) {
       if (!ignore) error.value = messageOf(e)
     } finally {
@@ -99,9 +115,22 @@ const district = computed({
     submit()
   },
 })
-// 지도 범위와 지역 필터는 서로 대신한다. 이름과 종류는 그대로 함께 찾는다.
-function searchArea(bounds) {
+// 지도를 움직이면 지역 필터 대신 보이는 범위에서 찾는다. 이름과 종류는 그대로 함께 찾는다.
+// 움직일 때마다 뒤로 가기가 쌓이지 않게 주소를 바꿔 쓰고, 고른 장소는 범위 안에 있으면 그대로 둔다.
+function followMap(bounds) {
+  byMap = true
   Object.assign(form, { sido: '', sigungu: '', bounds })
+  const query = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== ''))
+  const [south, west, north, east] = bounds.split(',').map(Number)
+  const place = selectedPlace.value
+  if (place && place.lat > south && place.lat < north && place.lng > west && place.lng < east) {
+    kept.value = place
+    query.selected = place.id
+  }
+  router.replace({ query })
+}
+function clearArea() {
+  form.bounds = ''
   submit()
 }
 // 지운 장소 이름은 낱말별로 흩어지게 잠깐 남긴다. 입력값은 바로 비운다.
@@ -233,7 +262,7 @@ function reset() {
             }}</strong>곳</template
           >
         </p>
-        <button v-if="conditions.bounds" class="link" type="button" @click="searchArea('')">
+        <button v-if="conditions.bounds" class="link" type="button" @click="clearArea">
           지도 범위 해제
         </button>
       </div>
@@ -252,7 +281,7 @@ function reset() {
       </div>
       <div v-if="!busy && !error && result?.count === 0" class="note">
         조건에 맞는 장소가 없어요.
-        <template v-if="conditions.bounds">지도를 옮기거나 넓혀서 다시 찾아보세요.</template>
+        <template v-if="conditions.bounds">지도를 옮기거나 넓혀 보세요.</template>
         <button v-else class="link" @click="reset">
           {{ picked ? '필터 모두 해제하기' : '검색어 지우기' }}
         </button>
@@ -288,13 +317,13 @@ function reset() {
       </div>
     </section>
     <KakaoMap
-      :markers="result?.results"
+      :markers="markers"
       :selected="selected"
       :hovered="hovered"
       searchable
       :area="conditions.bounds"
       @select="select"
-      @search-area="searchArea"
+      @search-area="followMap"
     >
       <template v-if="selectedPlace" #selection>
         <div class="map-selection" aria-live="polite">

@@ -50,7 +50,7 @@ const props = defineProps({
   home: Boolean,
   // 방금 받은 추천은 번호와 연결선을 순서대로 그린다.
   fresh: Boolean,
-  // 지도를 움직이면 ‘이 지역에서 다시 찾기’를 보여 준다.
+  // 사람이 지도를 움직이고 멈추면 보이는 범위를 알린다.
   searchable: Boolean,
   // 지금 검색한 지도 범위. '남,서,북,동' 순서의 위도와 경도
   area: { type: String, default: '' },
@@ -76,20 +76,27 @@ const legs = computed(() =>
 const opening = props.fresh
 let map, maps, ro
 let drawn = false
-const moved = ref(false)
 // 화면이 옮긴 것과 사람이 옮긴 것을 구분한다. framed는 지도가 이미 보여 주고 있는 범위다.
 let touched = false,
-  framed = ''
+  framed = '',
+  timer
 const touch = () => (touched = true)
+// 이어서 움직이는 동안에는 기다렸다가 마지막 자리만 한 번 찾는다.
 function settle() {
-  if (touched) moved.value = true
+  if (!touched) return
+  touched = false
+  clearTimeout(timer)
+  timer = setTimeout(searchArea, 400)
+}
+function hold() {
+  touched = false
+  clearTimeout(timer)
 }
 function searchArea() {
   const bounds = map.getBounds()
   const corners = [bounds.getSouthWest(), bounds.getNorthEast()]
   framed = corners.flatMap((p) => [p.getLat().toFixed(5), p.getLng().toFixed(5)]).join(',')
-  moved.value = false
-  emit('search-area', framed)
+  if (framed !== props.area) emit('search-area', framed)
 }
 // 주소에 남은 범위로 열거나 뒤로 가면 그 자리를 다시 보여 준다.
 function frameArea() {
@@ -97,7 +104,7 @@ function frameArea() {
   framed = props.area
   const [south, west, north, east] = framed.split(',').map(Number)
   if (![south, west, north, east].every(Number.isFinite)) return
-  touched = moved.value = false
+  hold()
   map.setBounds(
     new maps.LatLngBounds(new maps.LatLng(south, west), new maps.LatLng(north, east)),
     0,
@@ -232,12 +239,8 @@ function draw(resize = false) {
   if (props.area) {
     frameArea()
     fit = false
-  } else {
-    framed = ''
-    // 사람이 옮겨 둔 지도는 크기가 바뀌어도 제자리에 둔다.
-    if (resize && moved.value) fit = false
-  }
-  if (fit) touched = moved.value = false
+  } else framed = ''
+  if (fit) hold()
   const pad = props.course ? 64 : 48
   if (fit && points.length > 1) map.setBounds(bounds, 48, pad, 48, pad)
   else if (fit && points.length) map.setCenter(points[0])
@@ -254,8 +257,12 @@ async function connect() {
     if (props.course) maps.event.addListener(map, 'idle', layoutCoursePins)
     if (props.searchable) maps.event.addListener(map, 'idle', settle)
     ro = new ResizeObserver(() => {
+      touched = false
       map.relayout()
       draw(true)
+      // 이름 칸이 생겨 지도가 줄어도 고른 핀은 보이게 둔다.
+      const point = props.area && pins.get(props.selected)?.point
+      if (point && !map.getBounds().contain(point)) map.setCenter(point)
     })
     ro.observe(box.value)
     failed.value = false
@@ -297,6 +304,7 @@ watch(
   },
 )
 onBeforeUnmount(() => {
+  clearTimeout(timer)
   ro?.disconnect()
   if (map && props.course) maps.event.removeListener(map, 'idle', layoutCoursePins)
   if (map && props.searchable) maps.event.removeListener(map, 'idle', settle)
@@ -314,14 +322,6 @@ onBeforeUnmount(() => {
         @pointerdown.capture="touch"
         @wheel.capture.passive="touch"
       ></div>
-      <button
-        v-if="searchable && moved && !failed"
-        type="button"
-        class="outline map-search"
-        @click="searchArea"
-      >
-        이 지역에서 다시 찾기
-      </button>
       <p :class="loadingMap ? 'map-label' : 'sr-only'" role="status">
         {{ loadingMap ? '지도를 연결하고 있어요.' : '' }}
       </p>
