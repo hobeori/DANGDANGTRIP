@@ -95,6 +95,8 @@ def test_comments_and_withdrawal(body, jihyun_api, teo_api, api):
 
 
 def test_likes_reports_and_public_score(body, jihyun_api, teo_api, api, django_user_model):
+    joined = timezone.now() - timedelta(days=2)
+    django_user_model.objects.update(date_joined=joined)
     path = URL + str(submit(jihyun_api, body).json()["id"]) + "/"
     assert jihyun_api.post(path + "like/").status_code == 403
     assert teo_api.post(path + "like/").status_code == 201
@@ -109,7 +111,7 @@ def test_likes_reports_and_public_score(body, jihyun_api, teo_api, api, django_u
     for i in range(2):
         api.force_authenticate(
             django_user_model.objects.create_user(
-                f"{i}@example.com", "ABC0123!", nickname=f"독자{i}"
+                f"{i}@example.com", "ABC0123!", nickname=f"독자{i}", date_joined=joined
             )
         )
         assert api.post(path + "reports/", {"reason": "도배"}).status_code == 201

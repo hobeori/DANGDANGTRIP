@@ -57,6 +57,8 @@ POLICY_STALE_YEARS = 2  # 이보다 오래된 자료는 '확인 필요'
 AI_EDIT_DAILY_LIMIT = 5  # 코스 1개당 하루 AI 바꾸기 횟수
 DEMO_EMAIL = os.getenv("DEMO_EMAIL") or "rehearsal@example.test"
 DEMO_RAIN = os.getenv("DEMO_RAIN", "False") == "True"
+AI_DAILY_CALLS = 300  # 서비스 전체의 하루 AI 호출. 넘으면 자정까지 점수순으로 추천해요
+REPORTER_MIN_DAYS = 1  # 가입한 지 하루가 안 된 계정의 신고는 자동 숨김에 세지 않아요
 AI_BUDGET = {"seconds": 8, "calls": 3, "tokens": 3000}
 DEMO_WEATHER = os.getenv("DEMO_WEATHER", "False") == "True"
 # endregion
@@ -130,6 +132,13 @@ else:
         }
     }
 # endregion
+# 횟수 제한을 메모리에 적어 둬요. 기본값(300개)이면 오래된 기록이 금방 밀려나 제한이 풀려요
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "OPTIONS": {"MAX_ENTRIES": 10000},
+    }
+}
 FIXTURE_DIRS = [BASE_DIR / "fixtures"]
 AUTH_USER_MODEL = "accounts.User"
 AUTH_PASSWORD_VALIDATORS = [
@@ -209,7 +218,14 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "common.pagination.StandardPagination",
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
     "EXCEPTION_HANDLER": "common.exceptions.api_exception_handler",
-    "DEFAULT_THROTTLE_RATES": {"login": "10/min", "signup": "10/min", "recommend": "3/min"},
+    "DEFAULT_THROTTLE_RATES": {
+        "login": "10/min",  # 접속 주소마다
+        "login_email": "10/min",  # 이메일마다
+        "signup": "10/min",
+        "recommend": "3/min",
+        "community": "30/hour",  # 회원마다 후기, 댓글, 코스 올리기를 합쳐서
+        "report": "10/day",  # 회원마다
+    },
     "NUM_PROXIES": 1,  # 접속자 주소는 Cloud Run이 붙인 마지막 값만 믿어요 (횟수 제한 우회 방지)
 }
 
