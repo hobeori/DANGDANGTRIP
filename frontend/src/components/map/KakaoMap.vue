@@ -38,9 +38,10 @@ function loadSdk() {
 }
 </script>
 <script setup>
-import { distance } from '@/utils/trip'
+import { distance, kinds } from '@/utils/trip'
 import { STEP, duration, motionAllowed } from '@/utils/motion'
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, h, onMounted, onBeforeUnmount, ref, render, watch } from 'vue'
+import KindTile from '@/components/common/KindTile.vue'
 const props = defineProps({
   markers: { type: Array, default: () => [] },
   selected: Number,
@@ -50,6 +51,8 @@ const props = defineProps({
   home: Boolean,
   // 방금 받은 추천은 번호와 연결선을 순서대로 그린다.
   fresh: Boolean,
+  // 번호 대신 종류 아이콘을 쓰고, 가까이 보면 이름도 붙인다.
+  icons: Boolean,
   // 사람이 지도를 움직이고 멈추면 보이는 범위를 알린다.
   searchable: Boolean,
   // 지금 검색한 지도 범위. '남,서,북,동' 순서의 위도와 경도
@@ -139,6 +142,46 @@ function layoutCoursePins() {
     pin.button.style.setProperty('--pin-offset', offset)
   }
 }
+// 가까이 봤을 때만 이름을 붙이고, 다른 핀이나 이름과 겹치는 것은 숨긴다. 고른 장소를 먼저 놓는다.
+const NAME_LEVEL = 5
+function layoutNames() {
+  if (!props.icons || !map || !box.value) return
+  const named = map.getLevel() <= NAME_LEVEL
+  box.value.classList.toggle('named', named)
+  if (!named) return
+  const rows = [...pins.values()].map(({ button }) => ({
+    button,
+    name: button.querySelector('.pin-name'),
+    rect: button.getBoundingClientRect(),
+  }))
+  rows.sort((a, b) => b.button.matches('.selected') - a.button.matches('.selected'))
+  const taken = rows.map(({ button, rect }) => ({ button, rect }))
+  for (const { button, name } of rows) {
+    const rect = name.getBoundingClientRect()
+    // 고른 장소의 이름은 늘 보이므로 다른 이름이 비켜 간다.
+    const crowded =
+      !button.matches('.selected') &&
+      taken.some(
+        (other) =>
+          other.button !== button &&
+          rect.left < other.rect.right &&
+          rect.right > other.rect.left &&
+          rect.top < other.rect.bottom &&
+          rect.bottom > other.rect.top,
+      )
+    name.classList.toggle('crowded', crowded)
+    if (!crowded) taken.push({ button, rect })
+  }
+}
+function pinIcon(place) {
+  const icon = document.createElement('span')
+  icon.className = 'pin-icon'
+  render(h(KindTile, { kind: place.kind, size: 'icon' }), icon)
+  const name = document.createElement('span')
+  name.className = 'pin-name'
+  name.textContent = place.name
+  return [icon, name]
+}
 function clear() {
   for (const { overlay } of pins.values()) overlay.setMap(null)
   for (const line of segments.values()) line.setMap(null)
@@ -220,10 +263,13 @@ function draw(resize = false) {
       button.style.setProperty('--i', props.fresh ? index : 0)
     }
     if (p.id === props.hovered) button.classList.add('lift')
-    button.textContent = p.order ?? index + 1
+    if (props.icons) {
+      button.classList.replace('number', p.kind)
+      button.append(...pinIcon(p))
+    } else button.textContent = p.order ?? index + 1
     button.title = p.name
     button.setAttribute('aria-pressed', String(p.id === props.selected))
-    button.setAttribute('aria-label', p.name)
+    button.setAttribute('aria-label', props.icons ? `${p.name}, ${kinds[p.kind]}` : p.name)
     button.onclick = () => emit('select', p.id)
     const overlay = new maps.CustomOverlay({
       content: button,
@@ -242,9 +288,11 @@ function draw(resize = false) {
   } else framed = ''
   if (fit) hold()
   const pad = props.course ? 64 : 48
-  if (fit && points.length > 1) map.setBounds(bounds, 48, pad, 48, pad)
+  // 아이콘 지도 위에는 종류 버튼이 놓이므로 핀이 그 아래에 가리지 않게 위쪽을 더 비운다.
+  if (fit && points.length > 1) map.setBounds(bounds, props.icons ? 88 : 48, pad, 48, pad)
   else if (fit && points.length) map.setCenter(points[0])
   layoutCoursePins()
+  if (props.icons) requestAnimationFrame(layoutNames)
 }
 async function connect() {
   if (connecting.value) return
@@ -256,6 +304,7 @@ async function connect() {
     draw()
     if (props.course) maps.event.addListener(map, 'idle', layoutCoursePins)
     if (props.searchable) maps.event.addListener(map, 'idle', settle)
+    if (props.icons) maps.event.addListener(map, 'idle', layoutNames)
     ro = new ResizeObserver(() => {
       touched = false
       map.relayout()
@@ -291,6 +340,7 @@ watch(
         map.setCenter(point)
       }
     }
+    layoutNames()
   },
 )
 watch(
@@ -308,6 +358,7 @@ onBeforeUnmount(() => {
   ro?.disconnect()
   if (map && props.course) maps.event.removeListener(map, 'idle', layoutCoursePins)
   if (map && props.searchable) maps.event.removeListener(map, 'idle', settle)
+  if (map && props.icons) maps.event.removeListener(map, 'idle', layoutNames)
   clear()
 })
 </script>
@@ -318,6 +369,7 @@ onBeforeUnmount(() => {
         ref="box"
         :aria-hidden="failed"
         class="map-canvas"
+        role="group"
         aria-label="카카오 지도"
         @pointerdown.capture="touch"
         @wheel.capture.passive="touch"
@@ -350,7 +402,8 @@ onBeforeUnmount(() => {
             :aria-pressed="selected === p.id"
             @click="emit('select', p.id)"
           >
-            <span class="pin number">{{ p.order ?? i + 1 }}</span><span
+            <KindTile v-if="icons" :kind="p.kind" size="icon" />
+            <span v-else class="pin number">{{ p.order ?? i + 1 }}</span><span
               >{{ p.name
               }}<small class="fine" v-if="p.leg_m != null">
                 · 직선 {{ distance(p.leg_m) }}</small

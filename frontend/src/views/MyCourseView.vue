@@ -14,6 +14,7 @@ const page = computed(() => Number(route.query.page || 1))
 const result = ref(null),
   error = ref(''),
   loadingNotice = ref('')
+const retry = ref(0)
 const tablist = ref(null)
 const selectedTab = '[aria-selected="true"]'
 useSlidingPill(tablist, selectedTab, status)
@@ -33,7 +34,7 @@ async function toggle(next = status.value === 'past' ? 'upcoming' : 'past') {
   tablist.value?.querySelector(selectedTab)?.focus()
 }
 watch(
-  [status, page],
+  [status, page, retry],
   async (_, __, cleanup) => {
     let ignore = false
     loadingNotice.value = ''
@@ -91,7 +92,10 @@ watch(
       :aria-labelledby="'my-courses-tab-' + status"
       :aria-busy="!result && !error"
     >
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <p v-if="error" class="error" role="alert">
+        {{ error }}
+        <button type="button" class="link" @click="retry++">다시 불러오기</button>
+      </p>
       <p v-if="result?.count === 0 && status === 'past'" class="note">
         아직 지난 코스가 없어요. 방문일이 지나면 이곳에서 장소별 후기를 쓸 수 있어요.
       </p>
@@ -121,7 +125,14 @@ watch(
               ><time>{{ i.time }}</time> {{ i.place.name }}</span
             >
             <RouterLink
-              v-if="status === 'past'"
+              v-if="i.review_id"
+              class="link"
+              :aria-label="i.place.name + ' 후기 씀, 내 후기 보기'"
+              :to="'/reviews/' + i.review_id"
+              >후기 씀</RouterLink
+            >
+            <RouterLink
+              v-else-if="status === 'past'"
               class="outline"
               :aria-label="i.place.name + ' 후기 쓰기'"
               :to="{

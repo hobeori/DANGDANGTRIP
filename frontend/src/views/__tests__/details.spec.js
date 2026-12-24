@@ -84,6 +84,7 @@ beforeEach(() => {
     '/dogs/': { results: [] },
   }
   http.defaults.adapter = async (config) => {
+    if (config.url === '/shared/none/') throw { response: { status: 404 } }
     if (!replies[config.url]) throw new Error(config.url)
     return { config, status: 200, data: replies[config.url] }
   }
@@ -234,4 +235,73 @@ it('좋아요를 누르면 점 여덟 개가 퍼지고 취소하거나 실패하
   await answer(async () => ({ status: 201, data: { like_count: 5 } }))
   expect(button.attributes('aria-pressed')).toBe('true')
   expect(dots()).toBe(0)
+})
+
+it('없는 장소와 잘못된 공유 주소는 이유를 알리고, 잠깐의 실패는 다시 불러올 수 있다', async () => {
+  await visit('/shared/none')
+  expect(wrapper.get('main [role=alert]').text()).toContain('공유가 해제됐거나')
+  wrapper.unmount()
+  delete replies['/places/7/']
+  await visit('/places/7')
+  replies['/places/7/'] = park
+  await wrapper.get('main .error button').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('h1').text()).toBe(park.name)
+  expect(document.title).toBe(park.name + ' · 댕댕트립')
+  expect(wrapper.get('a.directions').attributes('href')).toContain('map.kakao.com/link/to/')
+})
+
+it('이미 후기를 쓴 장소는 내 후기로 이어진다', async () => {
+  replies['/courses/'] = {
+    count: 1,
+    results: [
+      {
+        ...course,
+        items: course.items.map((i) => ({ ...i, review_id: i.order === 1 ? 21 : null })),
+      },
+    ],
+  }
+  await visit('/my/courses?status=past')
+  const links = wrapper.findAll('.course-stops a')
+  expect(links.map((a) => a.text())).toEqual([
+    '후기 씀',
+    ...course.items.slice(1).map(() => '후기 쓰기'),
+  ])
+  expect(links[0].attributes('href')).toBe('/reviews/21')
+})
+
+it('쓰던 후기는 다른 화면에 다녀와도 남고, 새로 쓰거나 로그아웃하면 지운다', async () => {
+  const path = '/reviews/new?place=7'
+  const text = () => wrapper.get('[name=content]').element.value
+  await visit(path)
+  await wrapper.get('[name=content]').setValue('산책하기 좋았어요')
+  wrapper.unmount()
+  await visit(path)
+  expect(text()).toBe('산책하기 좋았어요')
+  expect(wrapper.get('.review-form .note').text()).toContain('이어서')
+  await wrapper.get('.review-form .note button').trigger('click')
+  expect(text()).toBe('')
+  wrapper.unmount()
+  await visit(path)
+  expect(text()).toBe('')
+  await wrapper.get('[name=content]').setValue('다시 씀')
+  await wrapper.get('.user-actions button').trigger('click')
+  await flushPromises()
+  expect(sessionStorage.getItem('reviewDrafts')).toBeNull()
+})
+
+it('후기에 빠진 칸이 있으면 무엇인지 알리고 그 칸으로 간다', async () => {
+  replies['/dogs/'] = { results: [{ id: 1, name: '콩이', weight_kg: 5, size_class: 'small' }] }
+  await visit('/reviews/new?place=7')
+  const hint = () => wrapper.get('.review-form p[role=alert]').text()
+  expect(hint()).toBe('')
+  await wrapper.get('.review-form').trigger('submit')
+  expect(hint()).toBe('함께 간 강아지를 골라 주세요.')
+  expect(wrapper.get('fieldset[data-gap]').attributes('data-gap')).toBe(hint())
+  await wrapper.get('[name=dogs]').setValue(true)
+  expect(hint()).toBe('이용 구역을 골라 주세요.')
+  expect(wrapper.findAll('[data-gap]')).toHaveLength(1)
+  await wrapper.get('[name=area]').setValue()
+  await wrapper.get('[name=rating][value="4"]').setValue()
+  expect(hint()).toBe('방문 후기를 적어 주세요.')
 })

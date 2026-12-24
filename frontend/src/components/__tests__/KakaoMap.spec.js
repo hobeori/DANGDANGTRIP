@@ -334,3 +334,78 @@ it('사람이 지도를 움직이고 멈추면 보이는 범위를 한 번 알�
   expect(framed).toHaveBeenCalledTimes(3)
   wrapper.unmount()
 })
+
+it('종류 핀은 아이콘으로 그리고, 가까이 볼 때만 겹치지 않는 이름을 붙인다', async () => {
+  const buttons = []
+  let level = 8,
+    idle
+  const maps = {
+    event: {
+      addListener: (_, type, handler) => (idle = handler),
+      removeListener: vi.fn(),
+    },
+    Map: class {
+      getLevel() {
+        return level
+      }
+      getBounds() {
+        return { contain: () => true }
+      }
+      setBounds() {}
+      setCenter() {}
+    },
+    LatLng: class {},
+    LatLngBounds: class {
+      extend() {}
+    },
+    CustomOverlay: class {
+      constructor({ content }) {
+        buttons.push(content)
+      }
+      setMap() {}
+      setZIndex() {}
+    },
+  }
+  vi.stubGlobal('kakao', { maps })
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.stubGlobal('requestAnimationFrame', () => {})
+  // 핀은 지름 30, 이름은 그 아래의 폭 80짜리 상자로 놓는다.
+  const at = { 숲길: 0, '옆 카페': 40, '먼 식당': 300 }
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    const x = at[(this.closest('.pin') ?? this).title]
+    const [half, top, bottom] = this.matches('.pin') ? [15, 0, 30] : [40, 34, 56]
+    return { left: x - half, right: x + half, top, bottom }
+  })
+  const markers = [
+    { id: 1, name: '숲길', kind: 'attraction', lat: 37.5, lng: 127 },
+    { id: 2, name: '옆 카페', kind: 'cafe', lat: 37.5, lng: 127.01 },
+    { id: 3, name: '먼 식당', kind: 'restaurant', lat: 37.5, lng: 127.1 },
+  ]
+  const wrapper = mount(KakaoMap, { props: { markers, icons: true } })
+  await flushPromises()
+  expect(buttons.map((el) => el.className)).toEqual([
+    'pin attraction',
+    'pin cafe',
+    'pin restaurant',
+  ])
+  expect(buttons[1].getAttribute('aria-label')).toBe('옆 카페, 카페')
+  expect(buttons[1].querySelector('.kind-tile.cafe svg')).not.toBeNull()
+  const canvas = wrapper.get('.map-canvas')
+  const hidden = () => buttons.map((el) => !!el.querySelector('.pin-name.crowded'))
+  idle()
+  expect(canvas.classes()).not.toContain('named')
+  level = 4
+  idle()
+  expect(canvas.classes()).toContain('named')
+  expect(hidden()).toEqual([false, true, false])
+  // 고른 장소의 이름이 먼저 자리를 잡는다.
+  await wrapper.setProps({ selected: 2 })
+  expect(hidden()).toEqual([true, false, false])
+  wrapper.unmount()
+})

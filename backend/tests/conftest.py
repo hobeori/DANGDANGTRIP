@@ -35,6 +35,11 @@ def login_client(email):
     return client
 
 
+def withdraw(client, password=PASSWORD):
+    """탈퇴는 비밀번호를 한 번 더 확인한다."""
+    return client.delete("/api/v1/users/me/", {"current_password": password}, format="json")
+
+
 @pytest.fixture
 def jihyun(db):
     return User.objects.create_user("jihyun@example.com", PASSWORD, nickname="콩보리맘")

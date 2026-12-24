@@ -5,6 +5,8 @@ from django.core.management import call_command
 
 from places.models import PetPolicy, Place, PlaceSupply, SupplyItem
 
+from .conftest import withdraw
+
 PLACES = "/api/v1/places/"
 COURSES = "/api/v1/courses/"
 OPTIONS = dict(region="서울 성동구", visit_date="2026-12-26", start_time="09:30", tags=["산책"])
@@ -219,7 +221,7 @@ def test_manual_swap_then_invalid_undo_preserves_original_slots(jihyun_api, teo_
 
 def test_save_after_profile_withdrawal(jihyun_api, places):
     assert post(jihyun_api, save_body(places)).status_code == 201
-    assert jihyun_api.delete("/api/v1/users/me/").status_code == 204
+    assert withdraw(jihyun_api).status_code == 204
     assert not places["느티공원"].courseitem_set.exists()
 
 

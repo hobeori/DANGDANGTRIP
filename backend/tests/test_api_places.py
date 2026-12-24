@@ -37,6 +37,44 @@ def test_이름_검색(seeded, api):
     assert [p["name"] for p in api.get(BASE + "?q=구름").data["results"]] == ["구름 카페"]
 
 
+@pytest.mark.parametrize(
+    "q, expected",
+    [
+        ("구름카페", ["구름 카페"]),  # 붙여 써도
+        ("구 름", ["구름 카페"]),  # 띄어 써도
+        ("  ", None),  # 빈칸뿐이면 조건이 없는 것과 같다
+        ("구름 식당", []),  # 낱말은 모두 맞아야 한다
+        ("%", []),
+    ],
+)
+def test_띄어쓰기가_달라도_찾는다(seeded, api, q, expected):
+    res = api.get(BASE, {"q": q}).data
+    if expected is None:
+        assert res["count"] == api.get(BASE).data["count"]
+    else:
+        assert [p["name"] for p in res["results"]] == expected
+
+
+def test_주소와_지역과_종류로도_찾고_이름이_맞는_곳이_먼저_나온다(seeded, api):
+    first, second = Place.objects.order_by("id")[:2]
+    Place.objects.exclude(pk__in=[first.pk, second.pk]).update(is_active=False)
+    for place, name, address, kind in (
+        (first, "초록 가게", "서울특별시 성동구 서울숲2길 24-1", "cafe"),
+        (second, "서울숲", "서울특별시 성동구 뚝섬로 273", "attraction"),
+    ):
+        Place.objects.filter(pk=place.pk).update(
+            name=name, road_address=address, kind=kind, sido="서울", sigungu="성동구"
+        )
+
+    def names(q):
+        return [p["name"] for p in api.get(BASE, {"q": q, "status": "ok,check,no"}).data["results"]]
+
+    assert names("서울숲") == ["서울숲", "초록 가게"]
+    assert names("서울숲 카페") == ["초록 가게"]
+    assert names("서울 성동 여행지") == ["서울숲"]
+    assert names("성동구 맛집") == []
+
+
 def test_지도_범위_안의_장소만_다른_조건과_함께_찾는다(seeded, api):
     cafe = by_name("구름 카페")
     lat, lng = float(cafe.lat), float(cafe.lng)

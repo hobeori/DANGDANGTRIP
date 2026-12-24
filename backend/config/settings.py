@@ -222,6 +222,7 @@ REST_FRAMEWORK = {
         "login": "10/min",  # 접속 주소마다
         "login_email": "10/min",  # 이메일마다
         "signup": "10/min",
+        "password": "10/min",  # 회원마다 비밀번호 바꾸기와 탈퇴를 합쳐서
         "recommend": "3/min",
         "community": "30/hour",  # 회원마다 후기, 댓글, 코스 올리기를 합쳐서
         "report": "10/day",  # 회원마다

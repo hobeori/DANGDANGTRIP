@@ -3,6 +3,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { computed, nextTick, onUnmounted, ref, provide } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useDogsStore } from '@/stores/dogs'
+import { dropDrafts } from '@/utils/draft'
 import { useSlidingPill } from '@/utils/motion'
 const auth = useAuthStore()
 const router = useRouter(),
@@ -39,6 +40,7 @@ async function logout() {
     notify('이 기기에서 로그아웃했어요. 서버 연결을 확인해 주세요.')
   }
   useDogsStore().list = []
+  dropDrafts()
   await router.push('/')
 }
 </script>
@@ -62,6 +64,7 @@ async function logout() {
       <div class="user-actions">
         <template v-if="auth.isLoggedIn">
           <RouterLink class="outline" to="/dogs">내 강아지</RouterLink>
+          <RouterLink class="link" to="/account">내 계정</RouterLink>
           <button type="button" class="link" @click="logout">로그아웃</button>
         </template>
         <template v-else>

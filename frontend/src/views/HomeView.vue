@@ -48,7 +48,8 @@ const sceneFiles = (name, widths) =>
   widths.map((w) => `${images}${name}-${w}.webp ${w}w`).join(', ')
 const places = ref([]),
   error = ref(''),
-  loading = ref(false)
+  loading = ref(false),
+  retry = ref(0)
 watch(
   () => [
     trip.form.visit_date,
@@ -56,6 +57,7 @@ watch(
     trip.form.region,
     trip.form.area,
     trip.form.tags.join(),
+    retry.value,
   ],
   async (_, __, cleanup) => {
     let ignore = false
@@ -258,7 +260,10 @@ onBeforeUnmount(() => {
       <RouterLink class="link" to="/places">장소 더 보기</RouterLink>
     </div>
     <div>
-      <p role="alert" class="error" v-if="error">{{ error }}</p>
+      <p role="alert" class="error" v-if="error">
+        {{ error }}
+        <button type="button" class="link" @click="retry++">다시 불러오기</button>
+      </p>
       <p class="note" v-else-if="!loading && !places.length">
         조건에 맞는 여행지가 없어요. 지역을 넓히거나 방문 시각을 조정해 보세요.
       </p>

@@ -6,6 +6,7 @@ import { recommendedApi } from '@/api/community'
 import { useSubmit, vArrived } from '@/utils/form'
 import { useLoad } from '@/utils/load'
 import { markersOf } from '@/utils/place'
+import { useTitle } from '@/utils/title'
 import CourseStops from '@/components/CourseStops.vue'
 import BackLink from '@/components/common/BackLink.vue'
 import DogPills from '@/components/common/DogPills.vue'
@@ -16,6 +17,7 @@ const { id } = useRoute().params
 const notify = inject('notify', () => {})
 const post = useLoad(() => recommendedApi.detail(id))
 const course = computed(() => post.result)
+useTitle(() => course.value?.title)
 const selected = ref(),
   hovered = ref()
 const removal = useSubmit(async () => {

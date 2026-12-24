@@ -484,6 +484,11 @@ nav .active {
 .user-actions > :is(.outline, .primary) {
   min-height: 44px;
 }
+.user-actions > .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
 main.wrap {
   flex: 1 0 auto;
   padding-top: var(--main-top);
@@ -780,6 +785,22 @@ a.card:hover {
 .map-label .retry-sdk {
   min-height: 32px;
 }
+/* 지도 위에 띄운 버튼 묶음. 버튼 사이의 빈 곳은 지도를 끌 수 있게 비켜 준다. */
+.map-tools {
+  position: absolute;
+  z-index: 3;
+  top: 16px;
+  left: calc(var(--panel) + 40px);
+  right: 16px;
+  pointer-events: none;
+}
+.map-tools .choices label {
+  box-shadow: var(--shadow-field);
+  pointer-events: auto;
+}
+.search-layout .map-fallback {
+  padding-top: 72px;
+}
 .map-index {
   display: grid;
   gap: 6px;
@@ -823,6 +844,49 @@ button.pin {
 .pin.selected {
   outline: 3px solid var(--accent);
   outline-offset: 1px;
+}
+/* 종류 핀: 그 종류의 짙은 색 바탕에 흰 그림 */
+.pin.attraction {
+  background: var(--tile-attraction-ink);
+}
+.pin.restaurant {
+  background: var(--tile-restaurant-ink);
+}
+.pin.cafe {
+  background: var(--tile-cafe-ink);
+}
+.pin-icon .kind-tile {
+  margin: 0;
+  background: none;
+  color: inherit;
+}
+.pin-name {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  display: none;
+  max-width: 128px;
+  padding: 2px 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: var(--shadow-field);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  translate: -50% 0;
+}
+.named .pin-name,
+.pin:is(.selected, .lift) .pin-name {
+  display: block;
+}
+.pin-name.crowded {
+  visibility: hidden;
+}
+.pin:is(.selected, .lift) .pin-name {
+  visibility: visible;
 }
 /* 겹친 코스 핀을 옆으로 벌리고 원래 자리까지 선을 잇는다. */
 .pin[data-side] {
@@ -1576,17 +1640,39 @@ h3 button {
 }
 
 /* ───────── 장소 찾기·상세 ───────── */
+/* 왼쪽에는 목록, 나머지는 모두 지도. 본문 폭을 넘어 창 너비를 다 쓰고 목록만 따로 움직인다. */
 .search-layout {
-  grid-template-columns: minmax(380px, 1fr) minmax(0, 1.2fr);
-  align-items: start;
-  gap: 28px;
+  --panel: 400px;
+  position: relative;
+  grid-template-columns: var(--panel) minmax(0, 1fr);
+  width: calc(100vw - 48px);
+  height: calc(100svh - var(--header-h) - var(--main-top) - 24px);
+  min-height: 560px;
+  margin-inline: calc(50% - 50vw + 24px);
 }
-.search-layout > .map {
-  position: sticky;
-  top: calc(var(--header-h) + 24px);
-  height: calc(100vh - var(--header-h) - 48px);
-  min-height: 520px;
-  max-height: 820px;
+main:has(.search-layout) {
+  padding-bottom: 24px;
+}
+.search-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.search-panel h1 {
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.035em;
+}
+.search-panel form {
+  margin-top: 14px;
+}
+.search-body {
+  flex: 1;
+  min-height: 0;
+  margin-inline: -10px;
+  padding-inline: 10px;
+  overflow: auto;
 }
 /* 검색은 이름 한 칸으로 하고 지역·시군구·종류는 오른쪽의 필터 버튼으로 연다. */
 .search-bar {
@@ -1658,17 +1744,19 @@ h3 button {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: 14px 0 6px;
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 14px 0 6px;
+  background: var(--bg);
+  scroll-margin-top: calc(var(--header-h) + 24px);
 }
 /* 해제 버튼이 생겨도 목록이 밀리지 않게 줄 높이에는 넣지 않는다. */
 .search-count > .link {
   margin-block: -10px;
 }
 .results {
-  max-height: 640px;
-  margin-inline: -10px;
-  padding: 3px 10px;
-  overflow: auto;
+  padding-block: 3px;
 }
 .results.refreshing {
   opacity: 0.55;
@@ -2255,6 +2343,20 @@ div.plan-bar .tag {
 }
 .save .primary {
   min-height: 52px;
+}
+
+/* 등록할 때 빠진 칸 아래에 쓰는 안내. 같은 문장을 버튼 위의 알림이 낭독기에 읽어 준다. */
+[data-gap]::after {
+  content: attr(data-gap);
+  content: attr(data-gap) / '';
+  display: block;
+  margin-top: 8px;
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+}
+.directions {
+  margin-top: 14px;
 }
 
 /* ───────── 내 코스 ───────── */
@@ -4010,7 +4112,7 @@ a.link.go:focus-visible::after {
 /* ───────── 화면 폭 ───────── */
 @media (max-width: 1050px) {
   .search-layout {
-    grid-template-columns: minmax(360px, 1fr) minmax(0, 1fr);
+    --panel: 340px;
     gap: 20px;
   }
   .columns {
@@ -4052,11 +4154,40 @@ a.link.go:focus-visible::after {
   .post-layout > aside {
     grid-area: auto;
   }
+  /* 검색, 지도, 목록 순서로 놓고 화면 전체를 움직인다. */
+  .search-layout {
+    gap: 14px;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    margin-inline: 0;
+  }
+  .search-panel {
+    display: contents;
+  }
+  /* 종류 버튼은 지도와 같은 칸에 겹쳐 놓는다. */
+  .search-layout > .map,
+  .map-tools {
+    grid-area: 2 / 1;
+  }
   .search-layout > .map {
+    height: 360px;
+  }
+  .map-tools {
     position: relative;
     top: auto;
-    height: 360px;
-    min-height: 0;
+    right: auto;
+    left: auto;
+    align-self: start;
+    margin: 16px;
+  }
+  .search-body {
+    grid-area: 3 / 1;
+    overflow: visible;
+  }
+  .search-count {
+    position: static;
+    padding-top: 0;
   }
   .columns > .map,
   .columns > aside > .map,
@@ -4333,6 +4464,12 @@ a.link.go:focus-visible::after {
   }
   .course-choices .course-choice input {
     grid-row: 1 / span 3;
+  }
+}
+@media (max-width: 350px) {
+  /* 아주 좁으면 이름은 낭독기만 읽고 그림만 남겨 머리를 두 줄로 지킨다. */
+  .brand {
+    font-size: 0;
   }
 }
 @media (max-width: 380px) {

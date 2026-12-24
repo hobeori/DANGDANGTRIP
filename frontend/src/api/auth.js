@@ -11,5 +11,9 @@ export const authApi = {
     http.post('/auth/token/refresh/', { refresh }, NO_REFRESH).then((r) => r.data),
   logout: (refresh) => http.post('/auth/logout/', { refresh }, NO_REFRESH),
   me: () => http.get('/users/me/').then((r) => r.data),
+  rename: (nickname) => http.patch('/users/me/', { nickname }).then((r) => r.data),
+  changePassword: (current_password, password) =>
+    http.post('/users/me/password/', { current_password, password }).then((r) => r.data),
+  withdraw: (current_password) => http.delete('/users/me/', { data: { current_password } }),
 }
 // endregion

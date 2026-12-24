@@ -8,7 +8,9 @@ defineProps({ state: { type: Object, required: true } })
   </p>
   <p v-if="state.error" class="error" role="alert">
     {{ state.error }}
-    <button type="button" class="link" @click="state.reload">다시 불러오기</button>
+    <button v-if="!state.missing" type="button" class="link" @click="state.reload">
+      다시 불러오기
+    </button>
   </p>
   <div v-else-if="state.result?.results?.length === 0" class="note"><slot /></div>
 </template>

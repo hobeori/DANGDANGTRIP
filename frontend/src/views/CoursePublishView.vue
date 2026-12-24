@@ -1,12 +1,12 @@
 <script setup>
 // 다녀온 내 코스를 커뮤니티에 공개하는 양식
-import { computed, inject, reactive } from 'vue'
+import { inject, reactive } from 'vue'
 import { useRoute } from 'vue-router'
 import { coursePostsApi } from '@/api/community'
 import { coursesApi } from '@/api/courses'
 import { useDogsStore } from '@/stores/dogs'
 import { longDate } from '@/utils/date'
-import { useSubmit } from '@/utils/form'
+import { useGaps, useSubmit } from '@/utils/form'
 import { useLoad } from '@/utils/load'
 import { today } from '@/utils/trip'
 import BackLink from '@/components/common/BackLink.vue'
@@ -25,7 +25,10 @@ const past = useLoad(async () => {
   form.course_id = open.find(({ id }) => id === asked)?.id ?? null
   return { results: open }
 })
-const ready = computed(() => form.course_id && form.dogs.length)
+const gaps = useGaps(() => [
+  [!form.course_id, '공개할 코스를 골라 주세요.', '[name=course]'],
+  [!form.dogs.length, '함께 간 강아지를 골라 주세요.', '[name=dogs], .register-dog'],
+])
 const publishing = useSubmit(async () => {
   const { id } = await coursePostsApi.create(form)
   notify('커뮤니티에 공개했어요')
@@ -46,7 +49,7 @@ const publishing = useSubmit(async () => {
     <form
       v-if="past.result?.results.length"
       class="card stack"
-      @submit.prevent="ready && publishing.submit()"
+      @submit.prevent="gaps.stop($event) || publishing.submit()"
     >
       <fieldset class="course-choices">
         <legend>공개할 코스</legend>
@@ -72,7 +75,8 @@ const publishing = useSubmit(async () => {
       <p class="fine">
         닉네임과 코스 이름, 방문일과 장소, 강아지의 이름과 몸무게가 공개돼요. 언제든 내릴 수 있어요.
       </p>
-      <button class="primary" :disabled="!ready || publishing.busy">커뮤니티에 공개하기</button>
+      <p :class="gaps.hint ? 'error' : 'sr-only'" role="alert">{{ gaps.hint }}</p>
+      <button class="primary" :disabled="publishing.busy">커뮤니티에 공개하기</button>
       <p v-if="publishing.error" class="error" role="alert">{{ publishing.error }}</p>
     </form>
   </div>

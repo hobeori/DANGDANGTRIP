@@ -1,6 +1,6 @@
 <script setup>
 import RecentReviews from '@/components/reviews/RecentReviews.vue'
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { placesApi } from '@/api/places'
 import { useTripStore } from '@/stores/trip'
@@ -8,18 +8,20 @@ import { useCourseStore } from '@/stores/course'
 import { areas, districts, kinds, regionForPlace, today } from '@/utils/trip'
 import { longDate } from '@/utils/date'
 import { messageOf } from '@/utils/errors'
+import { useLoad } from '@/utils/load'
+import { directionsTo } from '@/utils/place'
+import { useTitle } from '@/utils/title'
 import BackLink from '@/components/common/BackLink.vue'
 import KakaoMap from '@/components/map/KakaoMap.vue'
 import PlaceCard from '@/components/PlaceCard.vue'
+import LoadState from '@/components/common/LoadState.vue'
 import KindTile from '@/components/common/KindTile.vue'
 import PlacePhoto from '@/components/common/PlacePhoto.vue'
 const route = useRoute(),
   router = useRouter(),
   course = useCourseStore(),
   trip = useTripStore()
-const place = ref(null),
-  nearby = ref([]),
-  error = ref(''),
+const nearby = ref([]),
   nearError = ref('')
 const id = Number(route.params.placeId)
 // 일정에서 열면 그 일정의 날짜와 시각으로, 그 밖에는 홈에서 고른 나들이 조건으로 판정한다.
@@ -28,19 +30,21 @@ const params = {
   time: route.query.time || trip.form.start_time || '10:00',
   area: route.query.area || trip.form.area,
 }
-onMounted(async () => {
-  try {
-    place.value = await placesApi.detail(id, params)
-  } catch (e) {
-    error.value = messageOf(e)
-    return
-  }
+const detail = useLoad(async () => {
+  const found = await placesApi.detail(id, params)
+  loadNearby()
+  return found
+})
+const place = computed(() => detail.result)
+useTitle(() => place.value?.name)
+async function loadNearby() {
+  nearError.value = ''
   try {
     nearby.value = (await placesApi.nearby(id, params)).results
   } catch (e) {
     nearError.value = messageOf(e)
   }
-})
+}
 const inquiry = ref(''),
   copyResult = ref(''),
   copying = ref(false)
@@ -74,7 +78,13 @@ onBeforeUnmount(course.cancel)
 </script>
 <template>
   <BackLink :to="{ path: '/places', query: route.query }">장소 목록</BackLink>
-  <p v-if="error" class="error" role="alert">{{ error }}</p>
+  <section v-if="detail.missing" class="card">
+    <h1>장소를 찾을 수 없어요</h1>
+    <div class="actions">
+      <RouterLink class="primary" to="/places">장소 찾기</RouterLink>
+    </div>
+  </section>
+  <LoadState v-else :state="detail" />
   <div class="columns" v-if="place">
     <div class="stack">
       <PlacePhoto :place="place" size="banner" :fallback="false" tilt />
@@ -85,6 +95,9 @@ onBeforeUnmount(course.cancel)
         >
         <h1>{{ place.name }}</h1>
         <p class="sub">{{ place.road_address || '도로명주소 미등록' }}</p>
+        <a class="outline directions" :href="directionsTo(place)" target="_blank" rel="noopener"
+          >카카오맵 길찾기<span class="sr-only"> (새 창)</span></a
+        >
       </div>
       <section class="card stack">
         <h2>{{ longDate(params.date) }} {{ params.time }}</h2>

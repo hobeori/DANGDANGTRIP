@@ -1,11 +1,13 @@
 <script setup>
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDogsStore } from '@/stores/dogs'
 import { placesApi } from '@/api/places'
 import { reviewsApi } from '@/api/reviews'
 import { today } from '@/utils/trip'
+import { reviewDraft } from '@/utils/draft'
 import { messageOf, reasonOf } from '@/utils/errors'
+import { useGaps } from '@/utils/form'
 import DogChoices from '@/components/common/DogChoices.vue'
 import DogPills from '@/components/common/DogPills.vue'
 import PlacePicker from './PlacePicker.vue'
@@ -20,22 +22,45 @@ const place = ref(null),
   busy = ref(false),
   error = ref(''),
   failed = ref(false)
-const form = reactive({
+const initial = () => ({
   visit_date: course ? route.query.date : today(),
   dogs: [],
   area_used: '',
   rating: 0,
   content: '',
 })
-const ready = computed(
-  () =>
-    place.value &&
-    form.visit_date &&
-    (edit || form.dogs.length) &&
-    form.rating &&
-    form.area_used &&
-    form.content.trim(),
-)
+const form = reactive(initial())
+const gaps = useGaps(() => [
+  [!place.value, '방문한 장소를 골라 주세요.', '.picker input'],
+  [!form.visit_date, '방문일을 골라 주세요.', '[name=visit_date]'],
+  [form.visit_date > today(), '방문일은 오늘까지 고를 수 있어요.', '[name=visit_date]'],
+  [!edit && !form.dogs.length, '함께 간 강아지를 골라 주세요.', '[name=dogs], .register-dog'],
+  [!form.area_used, '이용 구역을 골라 주세요.', '[name=area]'],
+  [!form.rating, '별점을 골라 주세요.', '[name=rating]'],
+  [!form.content.trim(), '방문 후기를 적어 주세요.', '[name=content]'],
+])
+// 새로 쓰는 후기는 다른 화면에 다녀오거나 새로고침해도 이어 쓴다.
+const draft = edit ? null : reviewDraft(route.fullPath)
+const resumed = ref(false)
+function resume() {
+  const kept = draft.read()
+  if (!kept) return
+  place.value ??= kept.place
+  const mine = (id) => dogs.list.some((dog) => dog.id === id)
+  Object.assign(form, kept.form, { dogs: kept.form.dogs.filter(mine) })
+  resumed.value = true
+}
+function restart() {
+  if (!route.query.place) place.value = null
+  Object.assign(form, initial())
+  resumed.value = false
+}
+watch([form, place], () => {
+  if (!draft || loading.value || failed.value) return
+  const started = form.dogs.length || form.area_used || form.rating || form.content.trim()
+  if (started) draft.save({ form, place: place.value })
+  else draft.drop()
+})
 async function load() {
   loading.value = true
   error.value = ''
@@ -54,6 +79,7 @@ async function load() {
     } else {
       await dogs.load()
       if (route.query.place) place.value = await placesApi.detail(Number(route.query.place))
+      resume()
     }
   } catch (e) {
     failed.value = true
@@ -64,7 +90,7 @@ async function load() {
 }
 onMounted(load)
 async function submit() {
-  if (busy.value || !ready.value) return
+  if (busy.value) return
   busy.value = true
   error.value = ''
   try {
@@ -72,6 +98,7 @@ async function submit() {
     const r = edit
       ? await reviewsApi.update(route.params.reviewId, { rating, area_used, content })
       : await reviewsApi.create({ ...form, place_id: place.value.id, course_id: course })
+    draft?.drop()
     await router.replace('/reviews/' + r.id)
   } catch (e) {
     error.value = reasonOf(e)
@@ -81,9 +108,13 @@ async function submit() {
 }
 </script>
 <template>
-  <form class="card stack review-form" @submit.prevent="submit">
+  <form class="card stack review-form" novalidate @submit.prevent="gaps.stop($event) || submit()">
     <p role="status" :class="loading ? 'fine' : 'sr-only'">
       {{ loading ? '방문 정보를 불러오고 있어요.' : '' }}
+    </p>
+    <p v-if="resumed" class="note">
+      쓰던 후기를 이어서 보여 드려요.
+      <button type="button" class="link" @click="restart">새로 쓰기</button>
     </p>
     <PlacePicker v-show="!loading && !failed" v-model="place" :locked="!!course || edit" />
     <template v-if="!loading && !failed">
@@ -139,7 +170,8 @@ async function submit() {
         ></textarea>
       </label>
       <p class="fine">후기에 방문 당시 강아지의 이름과 몸무게, 크기가 공개돼요.</p>
-      <button class="primary" :disabled="!ready || busy">
+      <p :class="gaps.hint ? 'error' : 'sr-only'" role="alert">{{ gaps.hint }}</p>
+      <button class="primary" :disabled="busy">
         {{ busy ? '저장 중…' : edit ? '수정 저장' : '후기 등록' }}
       </button>
     </template>

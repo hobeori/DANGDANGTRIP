@@ -5,7 +5,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 
 from accounts.models import User
 
-from .conftest import PASSWORD
+from .conftest import PASSWORD, withdraw
 
 BASE = "/api/v1"
 
@@ -132,6 +132,55 @@ def test_내_정보_조회_수정_탈퇴(jihyun_api, jihyun):
     )
 
 
+# region: test_password
+NEW_PASSWORD = "new-pass-5678"
+
+
+def renew(api, refresh):
+    return api.post(f"{BASE}/auth/token/refresh/", {"refresh": refresh}, format="json")
+
+
+def change_password(client, current, new):
+    body = {"current_password": current, "password": new}
+    return client.post(f"{BASE}/users/me/password/", body, format="json")
+
+
+def test_비밀번호를_바꾸면_다른_기기는_로그아웃되고_지금_기기는_이어진다(api, jihyun_api, jihyun):
+    other = renew(api, login(api)["refresh"]).data["refresh"]  # 다른 기기에서 한 번 갱신한 뒤
+    res = change_password(jihyun_api, PASSWORD, NEW_PASSWORD)
+    assert res.status_code == 200 and set(res.data) == {"access", "refresh"}
+    assert renew(api, other).status_code == 401
+    assert renew(api, res.data["refresh"]).status_code == 200
+    body = {"email": jihyun.email, "password": PASSWORD}
+    assert api.post(f"{BASE}/auth/login/", body, format="json").status_code == 401
+    body["password"] = NEW_PASSWORD
+    assert api.post(f"{BASE}/auth/login/", body, format="json").status_code == 200
+
+
+def test_지금_비밀번호가_틀리거나_새_비밀번호가_쉬우면_바뀌지_않는다(jihyun_api, jihyun):
+    wrong = change_password(jihyun_api, "nope-nope-1", NEW_PASSWORD)
+    assert wrong.status_code == 400 and wrong.data["code"] == "WRONG_PASSWORD"
+    weak = change_password(jihyun_api, PASSWORD, "12345678")
+    assert weak.status_code == 400 and "password" in weak.data["detail"]
+    jihyun.refresh_from_db()
+    assert jihyun.check_password(PASSWORD)
+
+
+def test_로그인하지_않으면_비밀번호를_바꿀_수_없다(api, jihyun):
+    assert change_password(api, PASSWORD, NEW_PASSWORD).status_code == 401
+
+
+def test_비밀번호_확인은_바꾸기와_탈퇴를_합쳐_분당_10번까지(jihyun_api, teo_api):
+    tries = [change_password(jihyun_api, "nope", NEW_PASSWORD).status_code for _ in range(5)]
+    tries += [withdraw(jihyun_api, "nope").status_code for _ in range(6)]
+    assert tries == [400] * 10 + [429]
+    assert jihyun_api.get(f"{BASE}/users/me/").status_code == 200  # 내 정보 보기는 세지 않아요
+    assert withdraw(teo_api, "nope").status_code == 400
+
+
+# endregion
+
+
 # region: test_withdraw
 def test_탈퇴하면_계정이_잠기고_강아지는_사라지고_같은_이메일로_다시_가입할_수_있다(
     api, jihyun_api, jihyun
@@ -139,7 +188,13 @@ def test_탈퇴하면_계정이_잠기고_강아지는_사라지고_같은_이�
     from dogs.models import Dog
 
     Dog.objects.create(owner=jihyun, name="콩이", weight_kg=5)
-    assert jihyun_api.delete(f"{BASE}/users/me/").status_code == 204
+    refresh = login(api)["refresh"]
+    wrong = withdraw(jihyun_api, "nope-nope-1")
+    assert wrong.status_code == 400 and wrong.data["code"] == "WRONG_PASSWORD"
+    assert jihyun_api.delete(f"{BASE}/users/me/").status_code == 400  # 비밀번호 없이는 안 돼요
+    assert Dog.objects.count() == 1
+    assert withdraw(jihyun_api, PASSWORD).status_code == 204
+    assert renew(api, refresh).status_code == 401
     jihyun.refresh_from_db()
     assert jihyun.is_active is False and "jihyun" not in jihyun.email  # 개인정보를 비움
     assert Dog.objects.count() == 0

@@ -1,31 +1,25 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { coursesApi } from '@/api/courses'
 import { longDate } from '@/utils/date'
-import { messageOf } from '@/utils/errors'
+import { useLoad } from '@/utils/load'
 import { markersOf } from '@/utils/place'
 import CourseStops from '@/components/CourseStops.vue'
+import LoadState from '@/components/common/LoadState.vue'
 import KakaoMap from '@/components/map/KakaoMap.vue'
 const route = useRoute()
-const plan = ref(null),
-  error = ref(''),
-  selected = ref(),
+const shared = useLoad(() => coursesApi.shared(route.params.token))
+const plan = computed(() => shared.result)
+const selected = ref(),
   hovered = ref()
-onMounted(async () => {
-  try {
-    plan.value = await coursesApi.shared(route.params.token)
-  } catch (e) {
-    error.value = messageOf(e)
-  }
-})
 </script>
 <template>
   <div class="heading">
     <h1>공유받은 댕댕 코스</h1>
   </div>
-  <div v-if="error" class="note" role="alert">
-    {{ error }} <RouterLink class="link" to="/">홈으로</RouterLink>
+  <div v-if="shared.missing" class="note" role="alert">
+    공유가 해제됐거나 주소가 올바르지 않아요. <RouterLink class="link" to="/">홈으로</RouterLink>
   </div>
   <div v-else-if="plan" class="columns">
     <section class="stack">
@@ -49,5 +43,5 @@ onMounted(async () => {
       <RouterLink class="outline" to="/">내 나들이 계획하기</RouterLink>
     </aside>
   </div>
-  <p v-else role="status">공유된 일정을 불러오고 있어요.</p>
+  <LoadState v-else :state="shared" />
 </template>

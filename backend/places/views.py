@@ -1,7 +1,8 @@
 from math import isfinite
 
 import django_filters
-from django.db.models import Q
+from django.db.models import Case, F, Q, Value, When
+from django.db.models.functions import Replace
 from django.http import Http404
 from django.utils import timezone
 from rest_framework import viewsets
@@ -22,10 +23,44 @@ from .services.checker import Request, check_place, open_at_visit
 from .services.inquiry import inquiry_text
 
 
+KIND_WORDS = {
+    **{label: kind for kind, label in Place.KIND},
+    "음식점": "restaurant",
+    "맛집": "restaurant",
+}
+MAX_WORDS = 6  # 낱말마다 조건이 늘어나므로 아주 긴 검색어는 앞부분만 본다
+
+
+def without_spaces(field):
+    return Replace(F(field), Value(" "), Value(""))
+
+
 class PlaceFilter(django_filters.FilterSet):
-    q = django_filters.CharFilter(field_name="name", lookup_expr="icontains")
+    q = django_filters.CharFilter(method="filter_words")
     sigungu = django_filters.CharFilter(method="filter_district")
     bounds = django_filters.CharFilter(method="filter_bounds")
+
+    def filter_words(self, queryset, name, value):
+        """낱말마다 이름, 주소, 지역, 종류 가운데 하나에 있으면 찾는다. 띄어쓰기는 달라도 된다.
+        '서울숲 카페'는 서울숲 근처의 카페다. 이름이 검색어와 맞는 곳을 먼저 보여 준다."""
+        words = value[:100].split()[:MAX_WORDS]
+        if not words:
+            return queryset
+        queryset = queryset.alias(
+            plain_name=without_spaces("name"), plain_address=without_spaces("road_address")
+        )
+        for word in words:
+            found = (
+                Q(plain_name__icontains=word)
+                | Q(plain_address__icontains=word)
+                | Q(sido=word)
+                | Q(sigungu__icontains=word)
+            )
+            if word in KIND_WORDS:
+                found |= Q(kind=KIND_WORDS[word])
+            queryset = queryset.filter(found)
+        named = When(plain_name__icontains="".join(words), then=0)
+        return queryset.order_by(Case(named, default=1), "id")
 
     def filter_district(self, queryset, name, value):
         return queryset.filter(Q(sigungu=value) | Q(sigungu__startswith=value + " "))
